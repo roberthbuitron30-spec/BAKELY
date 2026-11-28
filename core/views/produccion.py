@@ -84,9 +84,11 @@ def ordenes(request):
     form = OrdenProduccionForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
-            op = prod.crear_orden(request.user, **form.cleaned_data)
-            messages.success(request, f"Orden {op.codigo} planificada.")
-            return redirect(op.get_absolute_url())
+           datos = dict(form.cleaned_data)
+           fecha_fin_planificada = datos.pop("fecha_fin_planificada", None)
+           op = prod.crear_orden(request.user, **datos)
+           messages.success(request, f"Orden {op.codigo} planificada.")
+           return redirect(op.get_absolute_url())
         except (ValidationError, PermissionDenied) as e:
             _errores(request, e)
     if not puede(request.user, M, Nivel.AUTORIZAR):

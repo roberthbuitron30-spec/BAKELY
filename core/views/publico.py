@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.views import LoginView
 from django.core.exceptions import ValidationError
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -112,8 +112,31 @@ def trazabilidad_buscar(request):
         return redirect("core:trazabilidad_detalle", token=r["objeto"].qr_token)
     if r["tipo"] == "itf14":
         return render(request, "tienda/trazabilidad.html", {"codigo": codigo, "itf14": r["objeto"]})
+    if r["tipo"] == "pedido":
+        return _pedido_publico(request, codigo, r["objeto"])
     return render(request, "tienda/trazabilidad.html", {"codigo": codigo, "no_encontrado": True,
                                                         "error": r.get("error")})
+
+
+def _pedido_publico(request, codigo, pedido):
+    """
+    Un número de pedido no es público: cualquiera podría probar números. Se muestra solo al dueño
+    (usuario web que compró) o a quien escriba el correo con el que se hizo el pedido.
+    """
+    correo = (request.GET.get("correo") or "").strip().lower()
+    correos = {c.lower() for c in (pedido.email, getattr(pedido.cliente, "email", "")) if c}
+    propio = (request.user.is_authenticated and pedido.usuario_web_id == request.user.pk) or \
+             (correo and correo in correos)
+    ctx = {"codigo": codigo, "pedido_codigo": pedido.codigo, "pide_correo": not propio,
+           "correo_incorrecto": bool(correo) and not propio}
+    if propio:
+        lotes = (Lote.objects.filter(tipo="PT").filter(
+                    Q(movimientos__pedido=pedido, movimientos__tipo="SALIDA")
+                    | Q(reservas__detalle_pedido__pedido=pedido, reservas__activa=True))
+                 .select_related("producto").distinct())
+        ctx.update(pedido=pedido, pedido_lotes=lotes,
+                   pedido_despacho=pedido.despachos.order_by("-fecha_programada").first())
+    return render(request, "tienda/trazabilidad.html", ctx)
 
 
 def trazabilidad_detalle(request, token):

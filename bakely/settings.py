@@ -1,3 +1,5 @@
+import os
+import dj_database_url
 """
 BAKELY · Configuración Django
 ERP de la Planta de Almidones y Licores — UPEC (Universidad Politécnica Estatal del Carchi)
@@ -155,3 +157,12 @@ BAKELY = {
     # Moneda de los asientos contables
     "MONEDA": "USD",
 }
+
+DATABASES = {
+    'default': dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        conn_max_age=600,
+    )
+}
+STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'

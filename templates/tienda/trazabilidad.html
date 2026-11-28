@@ -3,12 +3,32 @@
 {% block content %}
 <div class="container-xl pb-5">
   <h1>Rastrear mi producto</h1>
-  <p class="dim measure">Escanea el QR de la etiqueta o escribe el código impreso en la botella, la caja o el saco.</p>
+  <p class="dim measure">Escanea el QR de la etiqueta, escribe el código impreso en la botella, la caja o el saco, o tu número de pedido.</p>
   <form class="traz-buscar mb-4" action="{% url 'core:trazabilidad' %}">
-    <input class="form-control glass-input" name="codigo" value="{{ codigo|default:'' }}" placeholder="Serial, código de caja o de lote" aria-label="Código" required autofocus>
+    <input class="form-control glass-input" name="codigo" value="{{ codigo|default:'' }}" placeholder="Serial, código de caja, de lote o de pedido" aria-label="Código" required autofocus>
     <button class="btn-bk primario" type="submit"><i data-lucide="scan-line"></i> Rastrear</button>
   </form>
   {% if no_encontrado %}<div class="flash error">{{ error|default:"No encontramos ese código." }} Revisa que coincida con el impreso junto al QR, incluidos los guiones.</div>{% endif %}
+  {% if pedido_codigo %}
+  <div class="glass glass-pad measure mb-4">
+    {% if pide_correo %}
+      <p class="mb-2"><strong>{{ pedido_codigo }}</strong> es un número de pedido. Para proteger tus datos, escribe el correo con el que compraste.</p>
+      {% if correo_incorrecto %}<div class="flash error">Ese correo no corresponde al pedido.</div>{% endif %}
+      <form class="traz-buscar" action="{% url 'core:trazabilidad' %}">
+        <input type="hidden" name="codigo" value="{{ pedido_codigo }}">
+        <input class="form-control glass-input" type="email" name="correo" placeholder="tu@correo.com" aria-label="Correo del pedido" required>
+        <button class="btn-bk primario" type="submit">Ver mi pedido</button>
+      </form>
+    {% else %}
+      <h2 class="h4">Pedido {{ pedido.codigo }} · <span class="pill {{ pedido.estado|pill }}">{{ pedido.get_estado_display }}</span></h2>
+      <p class="dim mb-2">Realizado el {{ pedido.creado|date:"d/m/Y" }}{% if pedido_despacho.fecha_entrega_real %} · entregado el {{ pedido_despacho.fecha_entrega_real|date:"d/m/Y" }}{% elif pedido_despacho %} · salida programada el {{ pedido_despacho.fecha_programada|date:"d/m/Y" }}{% endif %}</p>
+      {% for d in pedido.detalles.all %}<div>{{ d.cantidad }} × {{ d.producto.nombre }}</div>{% endfor %}
+      <h3 class="h6 mt-3">Lotes de tu pedido</h3>
+      {% for l in pedido_lotes %}<div><a href="{% url 'core:trazabilidad_detalle' l.qr_token %}">{{ l.codigo }}</a> · {{ l.producto.nombre }}</div>
+      {% empty %}<p class="faint m-0">Aún no se asignan lotes: se asignan cuando la planta prepara tu pedido.</p>{% endfor %}
+    {% endif %}
+  </div>
+  {% endif %}
   {% if itf14 %}<div class="glass glass-pad measure">Ese número es el código de barras de las cajas de <strong>{{ itf14.producto.nombre }}</strong> ({{ itf14.descripcion }}). Identifica el tipo de caja, no un lote: para ver el origen, escanea el QR de la caja o de la botella.</div>{% endif %}
   {% if t %}
   <div class="row g-4">
