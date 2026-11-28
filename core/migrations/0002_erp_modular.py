@@ -11,6 +11,18 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def copiar_usuario_web(apps, schema_editor):
+    Pedido = apps.get_model("core", "Pedido")
+    for pk, usuario in Pedido.objects.exclude(cliente__isnull=True).values_list("pk", "cliente_id"):
+        Pedido.objects.filter(pk=pk).update(usuario_web_id=usuario)
+
+
+def revertir_usuario_web(apps, schema_editor):
+    Pedido = apps.get_model("core", "Pedido")
+    for pk, usuario in Pedido.objects.exclude(usuario_web__isnull=True).values_list("pk", "usuario_web_id"):
+        Pedido.objects.filter(pk=pk).update(cliente_id=usuario)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -1146,9 +1158,10 @@ class Migration(migrations.Migration):
                 ],
             ),
         ),
-        # v1 guardaba en Pedido.cliente la cuenta web; se conserva el dato renombrando la columna.
-        migrations.RenameField(model_name="pedido", old_name="cliente", new_name="usuario_web"),
-        migrations.AlterField(
+        # v1 guardaba en Pedido.cliente la cuenta web. Se copia a usuario_web y luego se elimina la columna
+        # vieja (no se renombra: en PostgreSQL el índice conservaría el nombre «…cliente_id…» y chocaría con
+        # el índice de la nueva FK cliente → Cliente).
+        migrations.AddField(
             model_name="pedido",
             name="usuario_web",
             field=models.ForeignKey(
@@ -1159,6 +1172,8 @@ class Migration(migrations.Migration):
                 to=settings.AUTH_USER_MODEL,
             ),
         ),
+        migrations.RunPython(copiar_usuario_web, revertir_usuario_web),
+        migrations.RemoveField(model_name="pedido", name="cliente"),
         migrations.AddField(
             model_name="pedido",
             name="vendedor",
