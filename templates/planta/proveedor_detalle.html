@@ -1,0 +1,20 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}{{ p.nombre }}{% endblock %}
+{% block content %}
+<div class="main-head"><div><div class="migas"><a href="{% url 'core:abastecimiento' %}">Abastecimiento</a> · proveedor</div>
+  <h1>{{ p.nombre }}</h1><p>{{ p.get_tipo_display }}{% if p.unidad_upec %} · {{ p.unidad_upec }}{% endif %} · {{ p.ciudad }} · lead time acordado {{ p.lead_time_acordado_dias|default:"sin dato" }} días</p></div></div>
+<div class="kpis">
+  {% if kpi and kpi.recepciones %}
+  <div class="glass kpi"><div class="v">{{ kpi.a_tiempo_pct|dec:0 }}<small>%</small></div><div class="l">Recepciones a tiempo</div></div>
+  <div class="glass kpi"><div class="v">{{ kpi.lead_time|dec:1 }}<small>días</small></div><div class="l">Tiempo de abastecimiento real</div></div>
+  <div class="glass kpi"><div class="v">{{ kpi.rechazo_pct|default:0|dec:1 }}<small>%</small></div><div class="l">Rechazo en inspección</div></div>
+  <div class="glass kpi"><div class="v">$ {{ kpi.monto|dec:2 }}</div><div class="l">Comprado (90 días)</div></div>
+  {% else %}<div class="glass kpi sin-dato"><div class="v">Sin dato</div><div class="l">Cumplimiento</div><div class="b">Sin recepciones en los últimos 90 días.</div></div>{% endif %}
+</div>
+<div class="grid-planta">
+  <section class="glass glass-pad span-6"><h2 class="panel-title">Órdenes de compra</h2>
+    <table class="tabla-bk small"><tbody>{% for o in ocs %}<tr><td><a href="{{ o.get_absolute_url }}">{{ o.codigo }}</a></td><td>{{ o.fecha_emision|date:"d/m/Y" }}</td><td><span class="pill {{ o.estado|pill }}">{{ o.get_estado_display }}</span></td><td class="num r">$ {{ o.total|dec:2 }}</td></tr>{% empty %}<tr><td class="dim">Sin órdenes.</td></tr>{% endfor %}</tbody></table></section>
+  <section class="glass glass-pad span-6"><h2 class="panel-title">Lotes suministrados</h2>
+    <table class="tabla-bk small"><tbody>{% for l in lotes %}<tr><td><a href="{{ l.get_absolute_url }}">{{ l.codigo }}</a></td><td>{{ l.producto.nombre }}</td><td>{{ l.fecha_elaboracion|date:"d/m/Y" }}</td><td><span class="pill {{ l.estado|pill }}">{{ l.get_estado_display }}</span></td></tr>{% empty %}<tr><td class="dim">Sin lotes.</td></tr>{% endfor %}</tbody></table></section>
+</div>
+{% endblock %}

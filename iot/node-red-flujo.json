@@ -1,0 +1,9 @@
+[
+  {"id": "mqtt_in", "type": "mqtt in", "name": "Sensores planta", "topic": "upec/bakely/+/+", "qos": "1", "datatype": "auto", "broker": "broker_local", "wires": [["a_lectura"]]},
+  {"id": "a_lectura", "type": "function", "name": "Tópico → lectura BAKELY",
+   "func": "const p = msg.topic.split('/');\nconst valor = typeof msg.payload === 'object' ? msg.payload.valor : Number(msg.payload);\nif (Number.isNaN(valor)) return null;\nmsg.payload = [{dispositivo: p[p.length-2], variable: p[p.length-1], valor}];\nmsg.headers = {'X-Device-Key': env.get('BAKELY_IOT_KEY'), 'Content-Type': 'application/json'};\nreturn msg;",
+   "outputs": 1, "wires": [["http_bakely"]]},
+  {"id": "http_bakely", "type": "http request", "name": "POST /api/iot/lecturas/", "method": "POST", "ret": "obj", "url": "https://bakely.upec.edu.ec/api/iot/lecturas/", "wires": [["registro"]]},
+  {"id": "registro", "type": "debug", "name": "Respuesta", "active": true, "complete": "payload", "wires": []},
+  {"id": "broker_local", "type": "mqtt-broker", "name": "Mosquitto planta", "broker": "localhost", "port": "1883"}
+]

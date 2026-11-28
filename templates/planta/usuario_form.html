@@ -1,0 +1,15 @@
+{% extends "planta/base_planta.html" %}
+{% block titulo_pagina %}{% if instancia %}Editar {{ instancia.username }}{% else %}Nuevo usuario{% endif %}{% endblock %}
+{% block content %}
+<div class="main-head"><div><div class="migas"><a href="{% url 'core:usuarios' %}">Talento humano</a> · usuario</div>
+  <h1>{% if instancia %}Editar {{ instancia.username }}{% else %}Nuevo usuario{% endif %}</h1>
+  <p>El cambio queda en la bitácora con el valor anterior y el nuevo.</p></div></div>
+<form method="post" class="grid-planta">{% csrf_token %}
+  <section class="glass glass-pad span-6"><h2 class="panel-title">Datos y rol</h2>{{ form.non_field_errors }}
+    {% for f in form.campos_base %}<div class="mb-2">{% if f.field.widget.input_type == 'checkbox' %}<label class="d-flex gap-2 m-0" style="color:var(--c-text)">{{ f }} {{ f.label }}</label>
+      {% else %}<label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% endif %}{% if f.help_text %}<div class="form-text">{{ f.help_text }}</div>{% endif %}{{ f.errors }}</div>{% endfor %}</section>
+  <section class="glass glass-pad span-6"><h2 class="panel-title">Permisos por módulo <small>«Según rol» deja el nivel de la matriz</small></h2>
+    {% for f in form.campos_modulo %}<div class="mb-2"><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
+    <button class="btn-bk primario mt-2">Guardar usuario</button></section>
+</form>
+{% endblock %}

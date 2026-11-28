@@ -1,0 +1,18 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}{{ ruta.codigo }}{% endblock %}
+{% block content %}
+<div class="main-head"><div><div class="migas"><a href="{% url 'core:distribucion' %}">Distribución</a> · ruta</div>
+  <h1>Ruta {{ ruta.codigo }}</h1><p>{{ ruta.fecha|date:"d M Y" }} · {{ ruta.vehiculo|default:"sin vehículo" }} · {{ ruta.responsable.username }} · <span class="pill {{ ruta.estado|pill }}">{{ ruta.get_estado_display }}</span>{% if ruta.distancia_km is not None %} · {{ ruta.distancia_km|dec:1 }} km recorridos{% endif %}</p></div></div>
+<div class="grid-planta">
+  <section class="glass glass-pad span-8"><h2 class="panel-title">Paradas en orden sugerido <small>Prioridad → ciudad → fecha requerida</small></h2>
+    <ol class="timeline">{% for d in paradas %}<li class="{% if d.estado == 'ENTREGADO' or d.estado == 'CONFIRMADO' %}{% elif d.estado == 'NOENTREGA' %}nc{% else %}neutro{% endif %}">
+      <strong>{{ d.orden_en_ruta }}. {{ d.destino.nombre|default:d.cedi_destino }}</strong> <span class="faint">({{ d.destino.ciudad }})</span>
+      <div class="small dim"><a href="{{ d.get_absolute_url }}">{{ d.codigo }}</a> · prioridad {{ d.prioridad }} · {% for p in d.pedidos.all %}{{ p.codigo }} {% endfor %} · <span class="pill {{ d.estado|pill }}">{{ d.get_estado_display }}</span></div></li>{% endfor %}</ol></section>
+  <section class="glass glass-pad span-4"><h2 class="panel-title">Cerrar ruta</h2>
+    {% if ruta.estado != 'CERRADA' %}<form method="post" class="d-flex flex-column gap-2">{% csrf_token %}
+      <label class="form-label" for="km_fin">Odómetro al volver (km)</label><input class="form-control glass-input" id="km_fin" name="km_fin" value="{{ ruta.km_fin|default:'' }}">
+      <button class="btn-bk primario">Cerrar ruta</button></form>
+    {% else %}<p class="dim small">Ruta cerrada.</p>{% endif %}
+    <p class="nota">La distancia se calcula con el odómetro (km al salir y al volver). No hay GPS conectado.</p></section>
+</div>
+{% endblock %}

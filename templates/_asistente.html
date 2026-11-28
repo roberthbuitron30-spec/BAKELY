@@ -1,0 +1,35 @@
+{# Asistente escrito y por voz. Configuración desde core.context_processors.asistente_para #}
+<div id="asistente" data-modulo="{{ asistente.modulo }}" data-titulo="{{ asistente.titulo }}"
+     data-url="{% url 'core:asistente_api' asistente.modulo %}"
+     data-historial="{% url 'core:asistente_historial' asistente.modulo %}"
+     data-reiniciar="{% url 'core:asistente_reiniciar' asistente.modulo %}"
+     data-sugerencias="[]">
+  {{ asistente.ejemplos|json_script:"asistente-ejemplos" }}
+  <button class="asis-lanzador" type="button" aria-haspopup="dialog">
+    <span class="ic"><i data-lucide="message-square-text"></i></span><span class="txt">{% if asistente.modulo == 'CLIENTE' %}¿Te ayudo?{% else %}Asistente{% endif %}</span>
+  </button>
+  <section class="asis" role="dialog" aria-label="{{ asistente.titulo }}" hidden>
+    <header class="asis-cab">
+      <span class="asis-icono" aria-hidden="true"><i data-lucide="{% if asistente.modulo == 'CLIENTE' %}store{% else %}bot{% endif %}"></i></span>
+      <div><strong>{{ asistente.titulo|capfirst }}</strong><small>Escribe o habla · responde con datos de BAKELY</small></div>
+      <div class="acciones">
+        <button class="asis-icono" type="button" data-accion="voz" aria-pressed="false"></button>
+        <button class="asis-icono" type="button" data-accion="detener" title="Detener lectura"><i data-lucide="square"></i></button>
+        <button class="asis-icono" type="button" data-accion="reiniciar" title="Borrar conversación"><i data-lucide="rotate-ccw"></i></button>
+        <button class="asis-icono" type="button" data-accion="cerrar" title="Cerrar"><i data-lucide="x"></i></button>
+      </div>
+    </header>
+    <div class="asis-log" aria-live="polite"></div>
+    <div class="asis-sugerencias"></div>
+    <div class="asis-estado" role="status"></div>
+    <form class="asis-pie">
+      <textarea class="form-control glass-input" rows="1" placeholder="Escribe tu consulta…" aria-label="Mensaje"></textarea>
+      <button class="asis-mic" type="button" title="Dictar por voz"><i data-lucide="mic"></i></button>
+      <button class="btn-bk primario" type="submit" aria-label="Enviar"><i data-lucide="send"></i></button>
+    </form>
+  </section>
+</div>
+<script>
+  (function () { var d = document.getElementById("asistente"), e = document.getElementById("asistente-ejemplos");
+    if (d && e) d.dataset.sugerencias = e.textContent; })();
+</script>

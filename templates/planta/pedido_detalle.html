@@ -1,0 +1,31 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}{{ p.codigo }}{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas"><a href="{% url 'core:ventas' %}">Ventas</a> · pedido</div>
+    <h1>Pedido {{ p.codigo }}</h1>
+    <p>{% if p.cliente %}<a href="{% url 'core:cliente_detalle' p.cliente.pk %}">{{ p.cliente.nombre }}</a> ({{ p.cliente.get_tipo_display|lower }}){% else %}{{ p.nombre }}{% endif %} · {{ p.get_canal_display }} · {{ p.creado|date:"d/m/Y H:i" }} · <span class="pill {{ p.estado|pill }}">{{ p.get_estado_display }}</span>{% if p.destino %} · destino {{ p.destino.nombre }}{% endif %}{% if p.fecha_requerida %} · requerido {{ p.fecha_requerida|date:"d/m/Y" }}{% endif %}</p></div>
+  <form method="post" action="{% url 'core:pedido_accion' p.pk %}" class="d-flex gap-2 flex-wrap">{% csrf_token %}
+    {% if puede_modificar and p.estado in 'CONF PAGADO' %}<button class="btn-bk primario" name="accion" value="reservar">Reservar stock (FEFO)</button>{% endif %}
+    {% if puede_facturar and not venta and p.estado != 'CANCEL' %}<button class="btn-bk ok" name="accion" value="facturar">Facturar</button>{% endif %}
+    {% if puede_modificar and p.estado in 'CONF RESERV PAGADO' %}<button class="btn-bk peligro" name="accion" value="cancelar">Cancelar</button>{% endif %}
+  </form>
+</div>
+<div class="grid-planta">
+  <section class="glass glass-pad span-7"><h2 class="panel-title">Productos y reservas</h2>
+    <table class="tabla-bk"><thead><tr><th>Producto</th><th class="r">Cantidad</th><th class="r">Precio</th><th class="r">Subtotal</th><th>Reservado en</th><th class="r">Despachado</th></tr></thead>
+      <tbody>{% for d in detalles %}<tr><td>{{ d.producto.nombre }}</td><td class="num r">{{ d.cantidad }}</td><td class="num r">$ {{ d.precio_unitario|dec:2 }}</td><td class="num r">$ {{ d.subtotal|dec:2 }}</td>
+        <td class="small">{% for r in d.reservas.all %}{% if r.activa %}<a href="{{ r.lote.get_absolute_url }}">{{ r.lote.codigo }}</a> × {{ r.cantidad|dec:0 }}<br>{% endif %}{% empty %}—{% endfor %}</td>
+        <td class="num r">{{ d.cantidad_despachada|dec:0 }}</td></tr>{% endfor %}</tbody>
+      <tfoot><tr><td colspan="3" class="dim">Total sin IVA</td><td class="num r">$ {{ p.total|dec:2 }}</td><td colspan="2"></td></tr></tfoot></table>
+  </section>
+  <section class="glass glass-pad span-5"><h2 class="panel-title">Entrega y factura</h2>
+    {% for d in despachos %}<div class="small mb-1"><a href="{{ d.get_absolute_url }}">{{ d.codigo }}</a> · <span class="pill {{ d.estado|pill }}">{{ d.get_estado_display }}</span>{% if d.fecha_entrega_real %} · entregado {{ d.fecha_entrega_real|date:"d/m H:i" }}{% endif %}</div>
+    {% empty %}<p class="faint small">Sin despacho todavía{% if p.estado == 'RESERV' %}: créalo en <a href="{% url 'core:distribucion' %}">Distribución</a>{% endif %}.</p>{% endfor %}
+    {% if venta %}<p class="small mt-2">Factura <strong>{{ venta.numero }}</strong> · subtotal $ {{ venta.subtotal|dec:2 }} · IVA $ {{ venta.iva|dec:2 }} · total $ {{ venta.total|dec:2 }}</p>{% endif %}
+    <h3 class="h6 dim mt-3">Reclamos</h3>
+    {% for r in reclamos %}<div class="small"><a href="{% url 'core:reclamo_detalle' r.pk %}">{{ r.codigo }}</a> · {{ r.get_tipo_display }} · {{ r.get_estado_display }}</div>
+    {% empty %}<p class="faint small">Sin reclamos. <a href="{% url 'core:reclamo_nuevo' %}?pedido={{ p.pk }}">Registrar uno</a></p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

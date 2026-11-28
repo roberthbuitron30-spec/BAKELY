@@ -1,0 +1,65 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Abastecimiento{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas">Módulo 1</div><h1>Abastecimiento y proveedores</h1>
+    <p>Compras de materias primas, envases e insumos a unidades UPEC y proveedores externos.</p></div>
+  <form class="filtros" method="get">
+    <select name="estado" class="form-select glass-input" aria-label="Estado"><option value="">Todas las OC</option>
+      <option value="PEND" {% if estado_sel == 'PEND' %}selected{% endif %}>Pendientes</option>
+      {% for c, n in estados %}<option value="{{ c }}" {% if estado_sel == c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    <select name="tipo" class="form-select glass-input" aria-label="Tipo de proveedor"><option value="">Internos y externos</option>
+      <option value="INTERNO" {% if request.GET.tipo == 'INTERNO' %}selected{% endif %}>Internos UPEC</option>
+      <option value="EXTERNO" {% if request.GET.tipo == 'EXTERNO' %}selected{% endif %}>Externos</option></select>
+    <button class="btn-bk sm">Filtrar</button>
+  </form>
+</div>
+{% include "planta/_kpis.html" %}
+<div class="grid-planta">
+  <section class="glass glass-pad span-12 {% if necesidades %}glow-warn{% endif %}" aria-labelledby="h-nec">
+    <h2 id="h-nec" class="panel-title">Necesidades de compra <small>Receta × órdenes planificadas + reposición a mínimo o punto de reorden − stock − lo ya pedido</small></h2>
+    {% if necesidades %}<div class="tabla-scroll"><table class="tabla-bk">
+      <thead><tr><th>Insumo</th><th class="r">Para producción</th><th class="r">Objetivo de stock</th><th class="r">Stock</th><th class="r">En camino</th><th class="r">Comprar</th><th>Proveedores</th><th></th></tr></thead>
+      <tbody>{% for n in necesidades %}<tr><td>{{ n.producto.nombre }}<div class="faint small">{{ n.motivos|join:" · " }}</div></td>
+        <td class="num r">{{ n.requerido_produccion|dec:1 }}</td><td class="num r">{{ n.objetivo_stock|dec:1 }}</td><td class="num r">{{ n.stock|dec:1 }}</td>
+        <td class="num r">{{ n.en_camino|dec:1 }}</td><td class="num r"><strong>{{ n.comprar|dec:1 }} {{ n.producto.unidad_medida }}</strong></td>
+        <td class="small">{{ n.proveedores|join:", "|default:"Sin proveedor asignado" }}</td>
+        <td>{% if puede_crear %}<a class="btn-bk sm" href="?producto={{ n.producto.pk }}&cantidad={{ n.comprar|stringformat:'s' }}&origen=Necesidad detectada#nueva-oc">Crear OC</a>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="dim m-0">Sin necesidades: el stock y las órdenes abiertas cubren producción planificada y mínimos.</p>{% endif %}
+  </section>
+
+  <section class="glass glass-pad span-8 tabla-scroll" aria-labelledby="h-oc">
+    <h2 id="h-oc" class="panel-title">Órdenes de compra</h2>
+    <table class="tabla-bk">
+      <thead><tr><th>OC</th><th>Proveedor</th><th>Emitida</th><th>Prometida</th><th class="r">Total</th><th>Estado</th></tr></thead>
+      <tbody>{% for o in ocs %}<tr><td><a class="num" href="{{ o.get_absolute_url }}">{{ o.codigo }}</a></td>
+        <td>{{ o.proveedor.nombre }}<div class="faint small">{{ o.proveedor.get_tipo_display|truncatewords:2 }}</div></td>
+        <td class="small">{{ o.fecha_emision|date:"d/m/Y" }}</td><td class="small">{{ o.fecha_entrega_prometida|date:"d/m/Y" }}</td>
+        <td class="num r">$ {{ o.total|dec:2 }}</td><td><span class="pill {{ o.estado|pill }}">{{ o.get_estado_display }}</span></td></tr>
+      {% empty %}<tr><td colspan="6" class="dim">No hay órdenes con ese filtro.</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  <section class="glass glass-pad span-4" aria-labelledby="h-prov">
+    <h2 id="h-prov" class="panel-title">Cumplimiento de proveedores <small>90 días</small></h2>
+    {% for x in por_proveedor %}<div class="mb-2">
+      <div class="d-flex justify-content-between small"><a href="{% url 'core:proveedor_detalle' x.proveedor.pk %}">{{ x.proveedor.nombre }}</a>
+        <span class="faint">{{ x.proveedor.tipo|lower }}</span></div>
+      {% if x.recepciones %}<div class="small dim">A tiempo {{ x.a_tiempo_pct|dec:0 }} % · lead time {{ x.lead_time|dec:1 }} d · rechazo {{ x.rechazo_pct|default:0|dec:1 }} % · $ {{ x.monto|dec:2 }}</div>
+        <div class="barra"><i style="width:{{ x.a_tiempo_pct|default:0|stringformat:'d' }}%"></i></div>
+      {% else %}<div class="small faint">Sin recepciones en el periodo.</div>{% endif %}
+    </div>{% endfor %}
+  </section>
+
+  <section class="glass glass-pad span-12 {% if not puede_crear %}zona-bloqueada{% endif %}" id="nueva-oc" aria-labelledby="h-nueva">
+    {% if not puede_crear %}{% include "planta/_candado.html" with estacion="Abastecimiento" %}{% endif %}
+    <h2 id="h-nueva" class="panel-title">Nueva orden de compra <small>Queda en borrador hasta que alguien con nivel Autorizar la apruebe</small></h2>
+    <form method="post">{% csrf_token %}{{ lineas.management_form }}
+      <div class="row g-2">{% for f in form %}<div class="col-md-3"><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>{% endfor %}</div>
+      <table class="tabla-bk mt-3"><thead><tr><th>Insumo</th><th>Cantidad</th><th>Costo unitario (USD)</th></tr></thead><tbody>
+        {% for l in lineas %}<tr><td>{{ l.producto }}</td><td>{{ l.cantidad }}</td><td>{{ l.costo_unitario }}</td></tr>{% endfor %}</tbody></table>
+      <button class="btn-bk primario mt-3" {% if not puede_crear %}disabled{% endif %}>Crear orden de compra</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

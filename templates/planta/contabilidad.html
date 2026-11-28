@@ -1,0 +1,47 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Contabilidad{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas">Módulo 7</div><h1>Contabilidad</h1>
+    <p>Asientos generados automáticamente desde compras, producción, inventario, ventas, devoluciones y logística. Plan de cuentas simplificado.</p></div>
+  <form class="filtros" method="get">
+    <input type="date" class="form-control glass-input" name="desde" value="{{ desde }}" aria-label="Desde">
+    <input type="date" class="form-control glass-input" name="hasta" value="{{ hasta }}" aria-label="Hasta">
+    <select name="origen" class="form-select glass-input" aria-label="Origen"><option value="">Todo origen</option>{% for c, n in origenes %}<option value="{{ c }}" {% if origen_sel == c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    <button class="btn-bk sm">Filtrar</button>
+    <a class="btn-bk sm" href="{% url 'core:exportar_libro_diario' %}?desde={{ desde }}&hasta={{ hasta }}"><i data-lucide="sheet"></i> Excel</a></form>
+</div>
+<div class="kpis">
+  <div class="glass kpi"><div class="v">$ {{ resultados.ventas_netas|dec:2 }}</div><div class="l">Ventas netas</div></div>
+  <div class="glass kpi"><div class="v">$ {{ resultados.costos|dec:2 }}</div><div class="l">Costos</div></div>
+  <div class="glass kpi"><div class="v">$ {{ resultados.margen_bruto|dec:2 }}</div><div class="l">Margen bruto</div></div>
+  <div class="glass kpi"><div class="v">$ {{ resultados.gastos|dec:2 }}</div><div class="l">Gastos</div></div>
+  <div class="glass kpi"><div class="v">$ {{ resultados.resultado|dec:2 }}</div><div class="l">Resultado del periodo</div></div>
+</div>
+<div class="grid-planta">
+  <section class="glass glass-pad span-7 tabla-scroll" aria-labelledby="h-bc">
+    <h2 id="h-bc" class="panel-title">Balance de comprobación {% if balance.cuadra %}<span class="pill pill-ok">Cuadra</span>{% else %}<span class="pill pill-alert">No cuadra</span>{% endif %}</h2>
+    <table class="tabla-bk small"><thead><tr><th>Cuenta</th><th class="r">Debe</th><th class="r">Haber</th><th class="r">Saldo deudor</th><th class="r">Saldo acreedor</th></tr></thead>
+      <tbody>{% for f in balance.filas %}<tr><td><a href="{% url 'core:libro_mayor' f.codigo %}?desde={{ desde }}&hasta={{ hasta }}">{{ f.codigo }}</a> {{ f.nombre }}</td><td class="num r">{{ f.debe|dec:2 }}</td><td class="num r">{{ f.haber|dec:2 }}</td><td class="num r">{{ f.saldo_deudor|dec:2 }}</td><td class="num r">{{ f.saldo_acreedor|dec:2 }}</td></tr>
+      {% empty %}<tr><td colspan="5" class="dim">Sin asientos en el periodo.</td></tr>{% endfor %}</tbody>
+      <tfoot><tr><td>Totales</td><td class="num r">{{ balance.total_debe|dec:2 }}</td><td class="num r">{{ balance.total_haber|dec:2 }}</td><td colspan="2"></td></tr></tfoot></table>
+  </section>
+  <section class="glass glass-pad span-5" aria-labelledby="h-conc">
+    <h2 id="h-conc" class="panel-title">Conciliación inventario ↔ contabilidad {% if conciliacion.concilia %}<span class="pill pill-ok">Concilia</span>{% else %}<span class="pill pill-warn">Revisar</span>{% endif %}</h2>
+    <table class="tabla-bk small"><thead><tr><th>Cuenta</th><th class="r">Contable</th><th class="r">Stock valorado</th><th class="r">Dif.</th></tr></thead>
+      <tbody>{% for f in conciliacion.filas %}<tr><td>{{ f.cuenta }} {{ f.nombre }}</td><td class="num r">{{ f.contable|dec:2 }}</td><td class="num r">{{ f.inventario|dec:2 }}</td><td class="num r {% if not f.concilia %}text-danger{% endif %}">{{ f.diferencia|dec:2 }}</td></tr>{% endfor %}</tbody></table>
+    <p class="nota">Tolerancia por redondeo: $ {{ conciliacion.tolerancia }}. Producción en proceso: $ {{ conciliacion.pep|dec:2 }} — {{ conciliacion.pep_nota }} Inventario en CEDI: $ {{ conciliacion.cedi|dec:2 }} — {{ conciliacion.cedi_nota }}</p>
+    {% if conciliacion.sin_costo %}<div class="flash warning small">Lotes con existencia y sin costo (no se pueden valorar): {% for s in conciliacion.sin_costo %}{{ s.lote }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+  </section>
+  <section class="glass glass-pad span-12 tabla-scroll" aria-labelledby="h-ld">
+    <h2 id="h-ld" class="panel-title">Libro diario <small>Últimos {{ asientos|length }} asientos</small></h2>
+    <table class="tabla-bk small"><thead><tr><th>N.º</th><th>Fecha</th><th>Origen</th><th>Descripción</th><th>Cuenta</th><th class="r">Debe</th><th class="r">Haber</th></tr></thead>
+      <tbody>{% for a in asientos %}{% for l in a.lineas.all %}<tr {% if forloop.first %}style="border-top:2px solid var(--c-border)"{% endif %}>
+        <td>{% if forloop.first %}{{ a.numero }}{% endif %}</td><td>{% if forloop.first %}{{ a.fecha|date:"d/m/Y" }}{% endif %}</td><td>{% if forloop.first %}{{ a.get_origen_display }}{% endif %}</td>
+        <td>{% if forloop.first %}{{ a.descripcion|truncatechars:60 }}{% endif %}</td><td>{{ l.cuenta.codigo }} {{ l.cuenta.nombre }}</td>
+        <td class="num r">{% if l.debe %}{{ l.debe|dec:2 }}{% endif %}</td><td class="num r">{% if l.haber %}{{ l.haber|dec:2 }}{% endif %}</td></tr>{% endfor %}
+      {% empty %}<tr><td colspan="7" class="dim">Sin asientos.</td></tr>{% endfor %}</tbody></table>
+    <p class="nota">Plan de cuentas simplificado de uso interno; las tarifas de IVA e ICE deben validarse con el SRI antes de emitir comprobantes reales.</p>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% load bakely_tags %}
+<li><div class="nodo"><a href="{{ n.lote.get_absolute_url }}"><strong>{{ n.lote.codigo }}</strong></a> · {{ n.lote.producto.nombre }} <span class="pill {{ n.lote.estado|pill }}">{{ n.lote.get_estado_display }}</span>
+  {% if n.ciclo %}<span class="faint small">(ya mostrado)</span>{% else %}
+  <div class="small dim">{% if n.proveedor %}Proveedor: {{ n.proveedor.nombre }}{% elif n.proveedor_texto %}Proveedor: {{ n.proveedor_texto }}{% endif %}
+    {% if n.orden_compra %} · <a href="{{ n.orden_compra.get_absolute_url }}">{{ n.orden_compra.codigo }}</a>{% endif %}{% if n.recepcion %} · recepción {{ n.recepcion.codigo }} {{ n.recepcion.fecha|date:"d/m/Y" }}{% endif %}
+    {% if n.orden %} · orden <a href="{{ n.orden.get_absolute_url }}">{{ n.orden.codigo }}</a> ({{ n.etapas|length }} etapas){% endif %}</div>
+  {% if n.pcc %}<div class="small">{% for r in n.pcc %}<span class="pill {% if r.conforme %}pill-ok{% else %}pill-alert{% endif %}">{{ r.control }}</span> {% endfor %}</div>{% endif %}
+  {% if n.balance and n.balance.rendimiento_pct is not None %}<div class="small faint">Rendimiento {{ n.balance.rendimiento_pct|dec:1 }} %</div>{% endif %}{% endif %}</div>
+  {% if n.insumos %}<ul class="arbol">{% for n in n.insumos %}{% include "planta/_nodo_atras.html" %}{% endfor %}</ul>{% endif %}
+</li>

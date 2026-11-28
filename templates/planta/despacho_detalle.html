@@ -1,0 +1,58 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}{{ d.codigo }}{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas"><a href="{% url 'core:distribucion' %}">Distribución</a> · despacho</div>
+    <h1>Despacho {{ d.codigo }}</h1>
+    <p>Hacia {{ d.destino.nombre|default:d.cedi_destino }} · {{ d.fecha_programada|date:"d M Y H:i" }} · {{ d.vehiculo|default:d.placa_vehiculo|default:"sin vehículo" }} · <span class="pill {{ d.estado|pill }}">{{ d.get_estado_display }}</span>{% if d.responsable %} · responsable {{ d.responsable.username }}{% endif %}</p></div>
+  <div class="d-flex gap-2"><a class="btn-bk sm" href="{% url 'core:exportar_manifiesto' d.pk 'pdf' %}"><i data-lucide="file-text"></i> Manifiesto PDF</a>
+    <a class="btn-bk sm" href="{% url 'core:exportar_manifiesto' d.pk 'json' %}"><i data-lucide="braces"></i> Contrato JSON</a></div>
+</div>
+<div class="grid-planta">
+  <section class="glass glass-pad span-7 {% if not puede_editar %}zona-bloqueada{% endif %}" aria-labelledby="h-pick">
+    {% if not puede_editar %}{% include "planta/_candado.html" with estacion="Almacén WMS o Logística" %}{% endif %}
+    <h2 id="h-pick" class="panel-title">Picking y carga <small>Lote asignado por FEFO al reservar</small></h2>
+    <div class="tabla-scroll"><table class="tabla-bk">
+      <thead><tr><th>Lote</th><th>Producto</th><th>Pedido</th><th class="r">Cantidad</th><th>Desde</th><th>Cargado</th></tr></thead>
+      <tbody>{% for x in detalles %}<tr><td><a href="{{ x.lote.get_absolute_url }}">{{ x.lote.codigo }}</a>{% if x.lote.estado != 'LIBERADO' and d.estado == 'PREP' %} <span class="pill pill-alert">{{ x.lote.get_estado_display }}</span>{% endif %}</td>
+        <td>{{ x.lote.producto.nombre }}</td><td class="small">{{ x.detalle_pedido.pedido.codigo|default:"traslado" }}</td>
+        <td class="num r">{{ x.cantidad|dec:0 }} {{ x.lote.unidad }}</td><td class="small">{{ x.ubicacion_origen.codigo }}</td>
+        <td>{% if d.estado == 'PREP' or d.estado == 'LISTO' %}<form method="post" action="{% url 'core:despacho_accion' d.pk %}">{% csrf_token %}<input type="hidden" name="accion" value="pick"><input type="hidden" name="detalle" value="{{ x.pk }}">
+          <button class="btn-bk sm {% if x.pickeado %}ok{% endif %}" {% if not puede_editar %}disabled{% endif %} aria-pressed="{{ x.pickeado|yesno:'true,false' }}">{% if x.pickeado %}<i data-lucide="check"></i> Cargado{% else %}Marcar{% endif %}</button></form>
+          {% else %}{{ x.pickeado|yesno:"Sí,No" }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% if d.estado == 'PREP' or d.estado == 'LISTO' %}
+      <form method="post" action="{% url 'core:despacho_accion' d.pk %}" class="d-flex gap-2 mt-3 flex-wrap">{% csrf_token %}<input type="hidden" name="accion" value="escanear">
+        <input class="form-control glass-input" name="codigo" placeholder="Escanear ITF-14 o código de caja" style="max-width:300px" aria-label="Código escaneado" autocomplete="off">
+        <button class="btn-bk sm" {% if not puede_editar %}disabled{% endif %}><i data-lucide="scan-barcode"></i> Registrar caja</button></form>
+      <form method="post" action="{% url 'core:despacho_accion' d.pk %}" class="mt-3">{% csrf_token %}<input type="hidden" name="accion" value="confirmar">
+        <button class="btn-bk primario" {% if not puede_editar %}disabled{% endif %}><i data-lucide="send"></i> Confirmar salida</button>
+        <p class="nota">Descarga el inventario (Kardex), registra el costo de ventas o el traslado al CEDI en contabilidad, actualiza los pedidos y congela el contrato JSON.</p></form>
+    {% endif %}
+    {% if cajas %}<h3 class="h6 dim mt-3">Cajas escaneadas</h3>
+      {% for c in cajas %}<div class="small">{{ c.codigo }} · ITF-14 {{ c.itf14 }} · lote {{ c.lote.codigo }} · {{ c.unidades }} u.</div>{% endfor %}{% endif %}
+  </section>
+  <section class="glass glass-pad span-5" aria-labelledby="h-ent">
+    <h2 id="h-ent" class="panel-title">Entrega</h2>
+    {% if d.fecha_entrega_real %}
+      <dl class="row small"><dt class="col-6 dim fw-normal">Resultado</dt><dd class="col-6">{{ d.get_resultado_entrega_display }}</dd>
+        <dt class="col-6 dim fw-normal">Fecha</dt><dd class="col-6">{{ d.fecha_entrega_real|date:"d/m/Y H:i" }} {% if d.a_tiempo %}<span class="edit-chip">a tiempo</span>{% elif d.a_tiempo is False %}<span class="lock-chip">tarde</span>{% endif %}</dd>
+        <dt class="col-6 dim fw-normal">Recibió</dt><dd class="col-6">{{ d.recibido_por|default:"—" }}</dd>
+        <dt class="col-6 dim fw-normal">Costo logístico</dt><dd class="col-6">{% if d.costo_logistico is not None %}$ {{ d.costo_logistico|dec:2 }}{% else %}Sin registrar{% endif %}</dd>
+        <dt class="col-6 dim fw-normal">Distancia</dt><dd class="col-6">{% if d.distancia_km is not None %}{{ d.distancia_km|dec:1 }} km{% else %}Sin registrar{% endif %}</dd></dl>
+    {% elif d.estado == 'ENVIADO' or d.estado == 'CONFIRMADO' %}
+      <form method="post" action="{% url 'core:despacho_accion' d.pk %}" class="row g-2 {% if not puede_editar %}zona-bloqueada{% endif %}">{% csrf_token %}<input type="hidden" name="accion" value="entrega">
+        {% if not puede_editar %}{% include "planta/_candado.html" with estacion="Logística" %}{% endif %}
+        {% for f in entrega_form %}<div class="col-6"><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
+        <div class="col-12"><button class="btn-bk primario" {% if not puede_editar %}disabled{% endif %}>Registrar entrega</button>
+          <p class="nota">La distancia propuesta es ida y vuelta según la ficha del destino; corrígela con el odómetro.</p></div></form>
+    {% else %}<p class="dim small">Se registra cuando el despacho haya salido de planta.</p>{% endif %}
+    {% if asientos %}<h3 class="h6 dim mt-3">Asientos contables</h3>{% for a in asientos %}<div class="small">{{ a.numero }} · {{ a.get_origen_display }} · $ {{ a.total_debe|dec:2 }}</div>{% endfor %}{% endif %}
+  </section>
+  <section class="glass glass-pad span-12" aria-labelledby="h-json">
+    <h2 id="h-json" class="panel-title">Contrato <code>despacho_planta_hacia_cedi</code> <small>{% if d.payload_enviado %}congelado al confirmar{% else %}vista previa{% endif %}{% if d.respuesta_cedi %} · respuesta del CEDI registrada{% endif %}</small></h2>
+    <pre class="json-view" id="json"></pre>
+  </section>
+</div>
+{{ contrato|json_script:"contrato" }}
+{% endblock %}
+{% block scripts %}<script>document.getElementById("json").textContent = JSON.stringify(JSON.parse(document.getElementById("contrato").textContent), null, 2);</script>{% endblock %}

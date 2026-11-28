@@ -1,0 +1,47 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Clientes y ventas{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas">Módulo 5</div><h1>Clientes, pedidos y ventas</h1>
+    <p>Pedidos de la tienda en línea y del equipo comercial, su reserva, despacho, factura y reclamos.</p></div>
+  <form class="filtros" method="get">
+    <select name="estado" class="form-select glass-input" aria-label="Estado"><option value="">Todo estado</option>{% for c, n in estados %}<option value="{{ c }}" {% if filtros.estado == c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    <select name="canal" class="form-select glass-input" aria-label="Canal"><option value="">Todo canal</option>{% for c, n in canales %}<option value="{{ c }}" {% if filtros.canal == c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    <select name="cliente" class="form-select glass-input" aria-label="Cliente"><option value="">Todo cliente</option>{% for c in clientes %}<option value="{{ c.pk }}" {% if filtros.cliente == c.pk|stringformat:'s' %}selected{% endif %}>{{ c.nombre }}</option>{% endfor %}</select>
+    <button class="btn-bk sm">Filtrar</button></form>
+</div>
+{% include "planta/_kpis.html" %}
+<div class="grid-planta">
+  <section class="glass glass-pad span-8 tabla-scroll" aria-labelledby="h-ped">
+    <h2 id="h-ped" class="panel-title">Pedidos</h2>
+    <table class="tabla-bk"><thead><tr><th>Pedido</th><th>Cliente</th><th>Canal</th><th>Fecha</th><th>Requerido</th><th class="r">Total</th><th>Estado</th></tr></thead>
+      <tbody>{% for p in pedidos %}<tr><td><a class="num" href="{{ p.get_absolute_url }}">{{ p.codigo }}</a></td>
+        <td>{% if p.cliente %}<a href="{% url 'core:cliente_detalle' p.cliente.pk %}">{{ p.cliente.nombre }}</a>{% else %}{{ p.nombre }}{% endif %}</td>
+        <td class="small">{{ p.get_canal_display }}</td><td class="small">{{ p.creado|date:"d/m/Y" }}</td><td class="small">{{ p.fecha_requerida|date:"d/m"|default:"—" }}</td>
+        <td class="num r">$ {{ p.total|dec:2 }}</td><td><span class="pill {{ p.estado|pill }}">{{ p.get_estado_display }}</span></td></tr>
+      {% empty %}<tr><td colspan="7" class="dim">Sin pedidos con ese filtro.</td></tr>{% endfor %}</tbody></table>
+  </section>
+  <section class="glass glass-pad span-4" aria-labelledby="h-dem">
+    <h2 id="h-dem" class="panel-title">Demanda (90 días)</h2>
+    {% for x in por_producto %}<div class="d-flex justify-content-between small"><span>{{ x.producto__nombre }}</span><span class="num">{{ x.unidades|dec:0 }} u · $ {{ x.monto|dec:2 }}</span></div>{% empty %}<p class="faint small">Sin pedidos.</p>{% endfor %}
+    <h3 class="h6 dim mt-3">Por canal (facturado)</h3>
+    {% for x in por_canal %}<div class="d-flex justify-content-between small"><span>{{ x.canal }}</span><span class="num">$ {{ x.monto|dec:2 }} · {{ x.n }}</span></div>{% empty %}<p class="faint small">Sin ventas facturadas.</p>{% endfor %}
+    <h3 class="h6 dim mt-3">Por tipo de cliente</h3>
+    {% for x in por_tipo %}<div class="d-flex justify-content-between small"><span>{{ x.cliente__tipo|lower }}</span><span class="num">$ {{ x.monto|dec:2 }}</span></div>{% endfor %}
+  </section>
+  <section class="glass glass-pad span-7 {% if not puede_crear %}zona-bloqueada{% endif %}" aria-labelledby="h-nuevo">
+    {% if not puede_crear %}{% include "planta/_candado.html" with estacion="el equipo Comercial" %}{% endif %}
+    <h2 id="h-nuevo" class="panel-title">Nuevo pedido</h2>
+    <form method="post">{% csrf_token %}{{ lineas.management_form }}
+      <div class="row g-2">{% for f in form %}<div class="col-md-4"><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>{% endfor %}</div>
+      <table class="tabla-bk mt-3"><thead><tr><th>Producto</th><th>Cantidad</th></tr></thead><tbody>{% for l in lineas %}<tr><td>{{ l.producto }}</td><td>{{ l.cantidad }}</td></tr>{% endfor %}</tbody></table>
+      <button class="btn-bk primario mt-3" {% if not puede_crear %}disabled{% endif %}>Crear pedido</button></form>
+  </section>
+  <section class="glass glass-pad span-5" aria-labelledby="h-rcl">
+    <h2 id="h-rcl" class="panel-title">Reclamos abiertos <a class="small" href="{% url 'core:reclamo_nuevo' %}">Registrar</a></h2>
+    {% for r in reclamos %}<div class="alerta-item"><span class="pill {{ r.estado|pill }}">{{ r.get_tipo_display }}</span>
+      <span><a href="{% url 'core:reclamo_detalle' r.pk %}">{{ r.codigo }}</a> · {{ r.cliente.nombre|default:"—" }}{% if r.lote %} · lote {{ r.lote.codigo }}{% endif %}<span class="faint small d-block">{{ r.descripcion|truncatechars:70 }}</span></span></div>
+    {% empty %}<p class="dim m-0">Sin reclamos abiertos.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

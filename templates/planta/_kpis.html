@@ -1,0 +1,16 @@
+{% load bakely_tags %}{# Indicadores de analítica: si no hay datos, se dice por qué en lugar de mostrar una cifra #}
+<section class="kpis" aria-label="Indicadores">
+  {% for i in kpis %}
+    <div class="glass kpi {% if not i.disponible %}sin-dato{% endif %}">
+      {% if i.disponible %}
+        <div class="v">{{ i|valor_ind }}{% if i.unidad %}<small>{{ i.unidad }}</small>{% endif %}</div>
+        <div class="l">{{ i.nombre }}</div>
+        {% if i.base is not None %}<div class="b">sobre {{ i.base }} registro{{ i.base|pluralize }}</div>{% endif %}
+      {% else %}
+        <div class="v">Sin dato</div>
+        <div class="l">{{ i.nombre }}</div>
+        <div class="b">{{ i.motivo }}</div>
+      {% endif %}
+    </div>
+  {% endfor %}
+</section>

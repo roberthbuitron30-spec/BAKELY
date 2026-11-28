@@ -1,0 +1,42 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Producción{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas">Módulo 2</div><h1>Producción y control del proceso</h1>
+    <p>Órdenes con lote único, etapas, PCC, rendimiento y plan contra lo ejecutado.</p></div>
+  <form class="filtros" method="get">
+    <select name="linea" class="form-select glass-input" aria-label="Línea"><option value="">Ambas líneas</option>
+      <option value="ALMIDON" {% if request.GET.linea == 'ALMIDON' %}selected{% endif %}>Almidones</option>
+      <option value="BEBIDA" {% if request.GET.linea == 'BEBIDA' %}selected{% endif %}>Licores y bebidas</option></select>
+    <select name="estado" class="form-select glass-input" aria-label="Estado"><option value="">Todos los estados</option>
+      {% for c, n in estados %}<option value="{{ c }}" {% if request.GET.estado == c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    <button class="btn-bk sm">Filtrar</button>
+  </form>
+</div>
+{% include "planta/_kpis.html" %}
+<div class="grid-planta">
+  <section class="glass glass-pad span-8 tabla-scroll" aria-label="Órdenes">
+    <h2 class="panel-title">Órdenes <small>Plan contra ejecutado</small></h2>
+    <table class="tabla-bk">
+      <thead><tr><th>Orden</th><th>Producto</th><th class="r">Plan</th><th class="r">Ejecutado</th><th class="r">Cumpl.</th><th>Equipo</th><th>Estado</th></tr></thead>
+      <tbody>{% for o in ordenes %}
+        <tr class="{% if o.linea == 'ALMIDON' %}linea-A{% else %}linea-B{% endif %}">
+          <td><a class="num" href="{{ o.get_absolute_url }}">{{ o.codigo }}</a><div class="faint small">{{ o.fecha_planificada|date:"d M Y" }}</div></td>
+          <td><span class="linea-tag">{{ o.producto.nombre }}</span></td>
+          <td class="num r">{{ o.cantidad_planificada|dec:0 }} {{ o.unidad }}</td><td class="num r">{{ o.cantidad_ejecutada|dec:0 }}</td>
+          <td class="num r">{% if o.cumplimiento_pct is not None %}{{ o.cumplimiento_pct|dec:0 }} %{% else %}—{% endif %}</td>
+          <td>{{ o.equipo.codigo|default:"—" }}</td><td><span class="pill {{ o.estado|pill }}">{{ o.get_estado_display }}</span></td></tr>
+      {% empty %}<tr><td colspan="7" class="dim">No hay órdenes con ese filtro.</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  <section class="glass glass-pad span-4 {% if not puede_planificar %}zona-bloqueada{% endif %}" aria-labelledby="h-nueva">
+    {% if not puede_planificar %}{% include "planta/_candado.html" with estacion="la Dirección de Planta" %}{% endif %}
+    <h2 id="h-nueva" class="panel-title">Planificar orden</h2>
+    <form method="post" class="d-flex flex-column gap-2">{% csrf_token %}
+      {% for f in form %}<div><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>{% endfor %}
+      <button class="btn-bk primario" {% if not puede_planificar %}disabled{% endif %}>Crear orden con lote único</button>
+      <p class="nota">Los insumos requeridos se calculan con la receta del producto y alimentan las necesidades de compra.</p>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}{{ oc.codigo }}{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas"><a href="{% url 'core:abastecimiento' %}">Abastecimiento</a> · orden de compra</div>
+    <h1>{{ oc.codigo }} · {{ oc.proveedor.nombre }}</h1>
+    <p><span class="pill {{ oc.estado|pill }}">{{ oc.get_estado_display }}</span> · emitida {{ oc.fecha_emision|date:"d/m/Y" }} por {{ oc.creada_por.username }} · entrega prometida {{ oc.fecha_entrega_prometida|date:"d/m/Y" }}{% if oc.aprobada_por %} · aprobada por {{ oc.aprobada_por.username }}{% endif %} · total $ {{ oc.total|dec:2 }}</p>
+    {% if oc.origen %}<p class="small faint">Motivo: {{ oc.origen }}</p>{% endif %}</div>
+  {% if puede_aprobar and oc.estado == 'BORRADOR' %}
+  <form method="post" action="{% url 'core:oc_accion' oc.pk %}" class="d-flex gap-2">{% csrf_token %}
+    <button class="btn-bk ok" name="accion" value="aprobar">Aprobar y emitir</button>
+    <input class="form-control glass-input" name="motivo" placeholder="Motivo para anular" style="width:200px">
+    <button class="btn-bk peligro" name="accion" value="anular">Anular</button>
+  </form>{% endif %}
+</div>
+{% if oc.estado == 'BORRADOR' %}<div class="flash info">La orden está en borrador: no se puede recibir mercadería hasta aprobarla.</div>{% endif %}
+{% for d, f in lineas %}
+<section class="glass glass-pad mb-3" aria-label="Línea {{ d.producto.nombre }}">
+  <h2 class="panel-title">{{ d.producto.nombre }} <small>Pedido {{ d.cantidad|dec:2 }} · recibido {{ d.cantidad_recibida|dec:2 }} · pendiente {{ d.pendiente|dec:2 }} {{ d.producto.unidad_medida }} · $ {{ d.costo_unitario|dec:4 }}/u</small></h2>
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <table class="tabla-bk small"><thead><tr><th>Recepción</th><th>Fecha</th><th class="r">Aceptado</th><th class="r">Rechazo</th><th>Inspección</th><th>Lote</th><th></th></tr></thead><tbody>
+      {% for r in d.recepciones.all %}<tr><td class="num">{{ r.codigo }}</td><td>{{ r.fecha|date:"d/m H:i" }}</td><td class="num r">{{ r.cantidad_aceptada|dec:1 }}</td><td class="num r">{{ r.cantidad_rechazada|dec:1 }}</td>
+        <td>{% for k, v in r.inspeccion.items %}{{ k }} {{ v }}<br>{% empty %}—{% endfor %}</td>
+        <td>{% if r.lote %}<a href="{{ r.lote.get_absolute_url }}">{{ r.lote.codigo }}</a>{% endif %}</td>
+        <td>{% if r.conforme %}<span class="pill pill-ok">Conforme</span>{% else %}<span class="pill pill-warn" title="{{ r.desviaciones|join:'; ' }}">Desviación</span>{% endif %} {% if r.a_tiempo %}<span class="pill pill-ok">A tiempo</span>{% else %}<span class="pill pill-alert">Tarde</span>{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="7" class="dim">Sin recepciones.</td></tr>{% endfor %}</tbody></table>
+    </div>
+    <div class="col-lg-5 {% if not puede_recibir %}zona-bloqueada{% endif %}">
+      {% if not puede_recibir %}{% include "planta/_candado.html" with estacion="Recepción o Compras" %}{% endif %}
+      <form method="post" action="{% url 'core:oc_accion' oc.pk %}" class="row g-2">{% csrf_token %}
+        <input type="hidden" name="accion" value="recibir"><input type="hidden" name="linea" value="{{ d.pk }}">
+        {% for x in f %}{% if x.name in 'humedad_pct impurezas_pct materia_seca_pct' and not d.producto.codigo|slice:':6' == 'MP-TUB' %}{% else %}
+          <div class="col-6"><label class="form-label" for="{{ x.id_for_label }}">{{ x.label }}</label>{{ x }}</div>{% endif %}{% endfor %}
+        <div class="col-12"><button class="btn-bk primario" {% if not puede_recibir or oc.estado not in 'APROBADA PARCIAL' %}disabled{% endif %}>Registrar recepción</button>
+          {% if d.producto.codigo|slice:':6' == 'MP-TUB' %}<p class="nota">Inspección PC-1: si falta un dato o hay desviación, el lote queda en cuarentena.</p>{% endif %}</div>
+      </form>
+    </div>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

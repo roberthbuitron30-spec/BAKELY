@@ -1,0 +1,11 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Mayor {{ mayor.cuenta.codigo }}{% endblock %}
+{% block content %}
+<div class="main-head"><div><div class="migas"><a href="{% url 'core:contabilidad' %}">Contabilidad</a> · libro mayor</div>
+  <h1>{{ mayor.cuenta.codigo }} · {{ mayor.cuenta.nombre }}</h1><p>{{ mayor.cuenta.get_tipo_display }} · saldo $ {{ mayor.saldo|dec:2 }}</p></div></div>
+<section class="glass glass-pad tabla-scroll"><table class="tabla-bk small">
+  <thead><tr><th>Fecha</th><th>Asiento</th><th>Descripción</th><th class="r">Debe</th><th class="r">Haber</th><th class="r">Saldo</th></tr></thead>
+  <tbody>{% for f in mayor.filas %}<tr><td>{{ f.fecha|date:"d/m/Y" }}</td><td>{{ f.asiento }}</td><td>{{ f.descripcion|truncatechars:70 }}{% if f.detalle %}<div class="faint">{{ f.detalle }}</div>{% endif %}</td>
+    <td class="num r">{% if f.debe %}{{ f.debe|dec:2 }}{% endif %}</td><td class="num r">{% if f.haber %}{{ f.haber|dec:2 }}{% endif %}</td><td class="num r">{{ f.saldo|dec:2 }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="dim">Sin movimientos.</td></tr>{% endfor %}</tbody></table></section>
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags humanize %}
+{% block titulo_pagina %}Tablero{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><h1>Tablero de planta</h1>
+    <p>Hola, {{ user.first_name|default:user.username }}. Equipos actualizados <time id="ts-actualizado">{% now "H:i:s" %}</time>.</p></div>
+  <a class="btn-bk sm" href="{% url 'core:analitica' %}"><i data-lucide="chart-column"></i> Ver analítica</a>
+</div>
+
+<section aria-labelledby="h-mods" class="mb-4">
+  <h2 id="h-mods" class="panel-title">Tus módulos <small>El flujo del ERP, de la compra a la contabilidad</small></h2>
+  <div class="modulos-grid">
+    {% for m in nav_modulos %}
+      <a class="glass modulo-card" href="{% url m.url %}">
+        <span class="t"><i data-lucide="{{ m.icono }}"></i> {{ m.nombre }}</span>
+        <span class="s">{% if m.codigo == 'ABAST' %}{{ pendientes.ABAST|default:0 }} órdenes de compra abiertas
+          {% elif m.codigo == 'VENTAS' %}{{ pendientes.VENTAS|default:0 }} pedidos por despachar
+          {% elif m.codigo == 'DIST' %}{{ pendientes.DIST|default:0 }} despachos activos
+          {% elif m.codigo == 'PROD' %}{{ ordenes|length }} órdenes activas · {{ lotes_cuarentena }} lotes en cuarentena
+          {% elif m.codigo == 'INV' %}{{ alertas_stock|length }} alerta{{ alertas_stock|length|pluralize }} de reposición
+          {% elif m.codigo == 'CONTA' %}Libro diario, balance y conciliación
+          {% elif m.codigo == 'RRHH' %}Usuarios, permisos y bitácora
+          {% else %}QR, ITF-14 y red de distribución{% endif %}</span>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+
+<section aria-labelledby="h-equipos" class="mb-4">
+  <h2 id="h-equipos" class="panel-title">Tanques, alambiques y secadores
+    <small>{% if sensores_verificados %}{{ sensores_verificados }} equipo(s) con sensor verificado{% else %}Ningún sensor físico verificado: las lecturas son manuales o simuladas{% endif %}</small></h2>
+  <div class="equipos" id="equipos">
+    {% for t in tarjetas %}{% with eq=t.eq %}
+    <article class="glass equipo {{ eq.estado|estado_css }}">
+      <div class="equipo-head">
+        <div><span class="codigo">{{ eq.codigo }}</span><h3>{{ eq.nombre }}</h3></div>
+        <span class="pill {{ eq.estado|pill }}"><span class="dot"></span>{{ eq.get_estado_display }}</span>
+      </div>
+      <div class="equipo-body">
+        {% if eq.capacidad %}{% tank eq.porcentaje_llenado eq.estado %}{% endif %}
+        <div class="gauges">
+          {% for var, rango in eq.limites.items %}{% with l=t.lecturas|get_item:var %}{% gauge l.valor rango.0 rango.1 var|var_nombre var|var_unidad size=96 %}{% endwith %}
+          {% empty %}<p class="faint small m-0">Equipo sin variables de proceso.</p>{% endfor %}
+        </div>
+      </div>
+      <div class="equipo-foot">
+        <span class="text-truncate">{{ eq.get_estacion_display }}{% if t.origen %} · {{ t.origen|lower }}{% endif %}</span>
+        {% if t.editable %}<span class="edit-chip"><i data-lucide="pencil"></i> Tu estación</span>{% else %}<span class="lock-chip"><i data-lucide="lock"></i> Solo lectura</span>{% endif %}
+      </div>
+    </article>
+    {% endwith %}{% endfor %}
+  </div>
+</section>
+
+<div class="grid-planta">
+  <section class="glass glass-pad span-8" aria-labelledby="h-ordenes">
+    <h2 id="h-ordenes" class="panel-title">Órdenes de producción activas <a class="small" href="{% url 'core:ordenes' %}">Ver todas</a></h2>
+    <div class="tabla-scroll"><table class="tabla-bk">
+      <thead><tr><th>Orden</th><th>Producto</th><th>Etapa</th><th>Plan</th><th>Estado</th><th></th></tr></thead>
+      <tbody>{% for o in ordenes %}
+        <tr class="{% if o.linea == 'ALMIDON' %}linea-A{% else %}linea-B{% endif %}">
+          <td class="num">{{ o.codigo }}</td><td><span class="linea-tag">{{ o.producto.nombre }}</span></td>
+          <td>{{ o.get_etapa_actual_display }} {% if permisos_estacion|get_item:o.etapa_actual %}<span class="edit-chip" title="Puedes registrar"><i data-lucide="pencil"></i></span>{% endif %}</td>
+          <td class="num">{{ o.cantidad_planificada|dec:0 }} {{ o.unidad }}</td>
+          <td><span class="pill {{ o.estado|pill }}">{{ o.get_estado_display }}</span></td>
+          <td><a class="btn-bk sm" href="{{ o.get_absolute_url }}">Abrir eBR</a></td></tr>
+      {% empty %}<tr><td colspan="6" class="dim">No hay órdenes activas.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  <section class="glass glass-pad span-4" aria-labelledby="h-alertas">
+    <h2 id="h-alertas" class="panel-title">Fuera de rango ahora</h2>
+    {% for a in alertas %}<div class="alerta-item"><span class="pill pill-alert"><span class="dot"></span>{{ a.equipo.codigo }}</span>
+      <span>{{ a.variable|var_nombre }} <strong class="num">{{ a.valor|dec:2 }} {{ a.variable|var_unidad }}</strong>
+      <span class="faint small d-block">{{ a.timestamp|naturaltime }} · {{ a.get_origen_display|lower }}</span></span></div>
+    {% empty %}<p class="dim m-0">Todas las variables están dentro de especificación.</p>{% endfor %}
+    {% if alertas_stock %}<h3 class="h6 mt-3 dim">Reposición</h3>
+      {% for a in alertas_stock %}<div class="small">{{ a.producto.nombre }}: {{ a.texto }}</div>{% endfor %}{% endif %}
+  </section>
+  <section class="glass glass-pad span-6" aria-labelledby="h-perm">
+    <h2 id="h-perm" class="panel-title">Estaciones en las que registras</h2>
+    <div class="estaciones-mapa">{% for codigo, nombre in estaciones %}
+      <div class="{% if permisos_estacion|get_item:codigo %}mia{% endif %}">{% if permisos_estacion|get_item:codigo %}<i data-lucide="pencil"></i>{% else %}<i data-lucide="lock"></i>{% endif %}{{ nombre }}</div>{% endfor %}</div>
+  </section>
+  <section class="glass glass-pad span-6" aria-labelledby="h-zonas">
+    <h2 id="h-zonas" class="panel-title">Existencias por zona {% if niveles_modulo.INV %}<a class="small" href="{% url 'core:inventarios' %}">Inventarios</a>{% endif %}</h2>
+    {% for z in stock_zonas %}<div class="d-flex justify-content-between small mb-1"><span>{{ zonas|get_item:z.ubicacion__zona }}</span>
+      <span class="num">{{ z.total|dec:0 }} · {{ z.lotes }} lote{{ z.lotes|pluralize }}</span></div>
+    {% empty %}<p class="dim m-0">Sin existencias registradas.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const cont = document.getElementById("equipos"), ts = document.getElementById("ts-actualizado");
+  setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      const html = await (await fetch(location.href)).text();
+      const nuevo = new DOMParser().parseFromString(html, "text/html").getElementById("equipos");
+      if (nuevo) { cont.innerHTML = nuevo.innerHTML; window.lucide && lucide.createIcons(); }
+      ts.textContent = new Date().toLocaleTimeString("es-EC");
+    } catch (e) { ts.textContent = "sin conexión, reintentando"; }
+  }, 15000);
+})();
+</script>
+{% endblock %}

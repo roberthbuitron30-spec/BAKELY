@@ -1,0 +1,26 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Informes{% endblock %}
+{% block content %}
+<div class="main-head"><div><h1>Informes y exportaciones</h1><p>PDF para firmar y archivar, Excel y CSV para análisis.</p></div></div>
+<div class="grid-planta">
+  <section class="glass glass-pad span-6"><h2 class="panel-title">Registro de lote (eBR)</h2>
+    <form class="d-flex gap-2" id="form-ebr" data-url="{% url 'core:exportar_ebr' 'LOTE' %}">
+      <select name="lote" class="form-select glass-input" aria-label="Lote">{% for l in lotes %}<option value="{{ l.codigo }}">{{ l.codigo }} · {{ l.producto.nombre }}</option>{% endfor %}</select>
+      <button class="btn-bk primario sm">PDF</button></form></section>
+  <section class="glass glass-pad span-6"><h2 class="panel-title">Manifiesto de despacho</h2>
+    {% for d in despachos %}<div class="d-flex justify-content-between small mb-1"><span>{{ d.codigo }} · {{ d.destino|default:d.cedi_destino }}</span>
+      <span><a href="{% url 'core:exportar_manifiesto' d.pk 'pdf' %}">PDF</a> · <a href="{% url 'core:exportar_manifiesto' d.pk 'json' %}">JSON</a></span></div>{% empty %}<p class="faint small">Sin despachos.</p>{% endfor %}</section>
+  <section class="glass glass-pad span-6"><h2 class="panel-title">Kardex</h2>
+    <a class="btn-bk sm" href="{% url 'core:exportar_kardex' 'pdf' %}">PDF</a> <a class="btn-bk sm" href="{% url 'core:exportar_kardex' 'xlsx' %}">Excel</a></section>
+  <section class="glass glass-pad span-6"><h2 class="panel-title">Analítica y contabilidad</h2>
+    <a class="btn-bk sm" href="{% url 'core:exportar_analitica' %}">Analítica Excel</a>
+    {% if puede_conta %}<a class="btn-bk sm" href="{% url 'core:exportar_libro_diario' %}">Libro diario Excel</a>{% endif %}</section>
+  {% if puede_auditoria %}<section class="glass glass-pad span-12"><h2 class="panel-title">Bitácora de auditoría <small>{{ sobrescrituras }} sobrescritura{{ sobrescrituras|pluralize }} administrativa{{ sobrescrituras|pluralize }}</small></h2>
+    <div class="mb-2"><a class="btn-bk sm" href="{% url 'core:exportar_auditoria' 'xlsx' %}">Excel</a> <a class="btn-bk sm" href="{% url 'core:exportar_auditoria' 'csv' %}">CSV</a></div>
+    {% for e in ultimos_eventos %}<div class="small">{{ e.timestamp|date:"d/m H:i" }} · {{ e.username|default:"sistema" }} · {{ e.get_accion_display }} · {{ e.modelo }} {{ e.objeto_repr|truncatechars:40 }}</div>{% endfor %}</section>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script>
+document.getElementById("form-ebr").addEventListener("submit", e => { e.preventDefault(); const f = e.target;
+  location.href = f.dataset.url.replace("LOTE", encodeURIComponent(f.lote.value)); });
+</script>{% endblock %}

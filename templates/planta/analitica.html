@@ -1,0 +1,41 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Analítica{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><h1>Analítica</h1><p>Cada indicador se calcula con registros reales del sistema. Si no hay datos suficientes, se muestra «Sin dato» con el motivo.</p></div>
+  <form class="filtros" method="get">
+    <select name="modulo" class="form-select glass-input" aria-label="Módulo"><option value="">Todos mis módulos</option>{% for p in paneles %}<option value="{{ p.codigo }}" {% if sel == p.codigo %}selected{% endif %}>{{ p.nombre }}</option>{% endfor %}</select>
+    <input type="date" class="form-control glass-input" name="desde" value="{{ desde }}" aria-label="Desde">
+    <input type="date" class="form-control glass-input" name="hasta" value="{{ hasta }}" aria-label="Hasta">
+    <button class="btn-bk sm">Aplicar</button>
+    <a class="btn-bk sm" href="{% url 'core:exportar_analitica' %}?desde={{ desde }}&hasta={{ hasta }}"><i data-lucide="sheet"></i> Excel</a></form>
+</div>
+{% for p in paneles %}
+<section class="mb-4" aria-labelledby="h-{{ p.codigo }}">
+  <h2 id="h-{{ p.codigo }}" class="panel-title">{{ p.nombre }} <small>{{ p.datos.desde|date:"d/m/Y" }} – {{ p.datos.hasta|date:"d/m/Y" }}</small></h2>
+  {% include "planta/_kpis.html" with kpis=p.datos.indicadores %}
+  {% if p.codigo == 'PROD' %}<p class="nota">{{ p.datos.nota_sensores }}</p>{% endif %}
+  {% if p.codigo == 'DIST' %}<p class="nota">Entregas: {{ p.datos.cobertura.entregas }} · con costo {{ p.datos.cobertura.con_costo }} · con distancia {{ p.datos.cobertura.con_distancia }}. Sin GPS ni optimización de rutas conectados.</p>{% endif %}
+  {% if p.codigo == 'VENTAS' and p.datos.demanda_mensual %}<div class="glass glass-pad"><canvas id="demanda" height="110" aria-label="Demanda mensual por producto"></canvas></div>{{ p.datos.demanda_mensual|json_script:"demanda-datos" }}{% endif %}
+  {% if p.codigo == 'INV' %}<div class="glass glass-pad tabla-scroll"><table class="tabla-bk small"><thead><tr><th>Producto</th><th class="r">Stock</th><th class="r">Punto de reorden</th><th class="r">Stock de seguridad</th><th>Base</th></tr></thead><tbody>
+    {% for r in p.datos.reorden %}<tr><td>{{ r.producto.nombre }}</td><td class="num r">{{ r.stock|dec:1 }}</td><td class="num r">{% if r.disponible %}{{ r.valor|dec:1 }}{% else %}—{% endif %}</td><td class="num r">{% if r.disponible %}{{ r.stock_seguridad|dec:1 }}{% else %}—{% endif %}</td><td class="faint">{% if r.disponible %}{{ r.metodo }}{% else %}{{ r.motivo }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+</section>
+{% empty %}<p class="dim">No tienes acceso a ningún módulo con analítica.</p>{% endfor %}
+{% endblock %}
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+(() => {
+  const el = document.getElementById("demanda-datos"), cv = document.getElementById("demanda");
+  if (!el || !cv || !window.Chart) return;
+  const filas = JSON.parse(el.textContent);
+  const meses = [...new Set(filas.map(f => f.mes.slice(0, 7)))], prods = [...new Set(filas.map(f => f.producto__codigo))];
+  const css = getComputedStyle(document.documentElement);
+  const pal = ["--c-info", "--c-cobre", "--c-ok", "--c-almidon", "--c-warn"].map(v => css.getPropertyValue(v).trim());
+  Chart.defaults.color = css.getPropertyValue("--c-text-dim").trim(); Chart.defaults.font.family = "Barlow";
+  new Chart(cv, {type: "bar", data: {labels: meses, datasets: prods.map((p, i) => ({label: p, backgroundColor: pal[i % pal.length],
+    data: meses.map(m => { const f = filas.find(x => x.mes.startsWith(m) && x.producto__codigo === p); return f ? Number(f.unidades) : 0; })}))},
+    options: {plugins: {legend: {position: "bottom"}, title: {display: true, text: "Unidades pedidas por mes"}}, scales: {y: {beginAtZero: true, grid: {color: "rgba(148,163,184,.08)"}}, x: {grid: {display: false}}}}});
+})();
+</script>
+{% endblock %}

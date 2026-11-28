@@ -1,0 +1,22 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}{{ c.nombre }}{% endblock %}
+{% block content %}
+<div class="main-head"><div><div class="migas"><a href="{% url 'core:ventas' %}">Ventas</a> · cliente</div>
+  <h1>{{ c.nombre }}</h1><p>{{ c.get_tipo_display }} · canal {{ c.get_canal_display|lower }} · {{ c.ciudad }}{% if c.identificacion %} · {{ c.identificacion }}{% endif %}</p></div></div>
+<div class="kpis">
+  <div class="glass kpi"><div class="v">{{ h.pedidos.count }}</div><div class="l">Pedidos</div></div>
+  <div class="glass kpi"><div class="v">{{ h.pendientes.count }}</div><div class="l">Pendientes de entrega</div></div>
+  <div class="glass kpi"><div class="v">$ {{ h.total_comprado|dec:2 }}</div><div class="l">Compras facturadas</div></div>
+  <div class="glass kpi"><div class="v">{{ h.reclamos.count }}</div><div class="l">Reclamos</div></div>
+</div>
+<div class="grid-planta">
+  <section class="glass glass-pad span-8"><h2 class="panel-title">Historial de pedidos</h2>
+    <table class="tabla-bk small"><thead><tr><th>Pedido</th><th>Fecha</th><th>Productos</th><th class="r">Total</th><th>Estado</th></tr></thead><tbody>
+      {% for p in h.pedidos %}<tr><td><a href="{{ p.get_absolute_url }}">{{ p.codigo }}</a></td><td>{{ p.creado|date:"d/m/Y" }}</td>
+        <td>{% for d in p.detalles.all %}{{ d.cantidad }} × {{ d.producto.nombre|truncatechars:28 }}<br>{% endfor %}</td><td class="num r">$ {{ p.total|dec:2 }}</td><td><span class="pill {{ p.estado|pill }}">{{ p.get_estado_display }}</span></td></tr>{% endfor %}</tbody></table></section>
+  <section class="glass glass-pad span-4"><h2 class="panel-title">Facturas y reclamos</h2>
+    {% for v in h.ventas %}<div class="small">{{ v.numero }} · {{ v.fecha|date:"d/m/Y" }} · $ {{ v.total|dec:2 }}</div>{% empty %}<p class="faint small">Sin facturas.</p>{% endfor %}
+    <h3 class="h6 dim mt-3">Reclamos</h3>
+    {% for r in h.reclamos %}<div class="small"><a href="{% url 'core:reclamo_detalle' r.pk %}">{{ r.codigo }}</a> · {{ r.get_tipo_display }} · {{ r.get_estado_display }}</div>{% empty %}<p class="faint small">Sin reclamos.</p>{% endfor %}</section>
+</div>
+{% endblock %}

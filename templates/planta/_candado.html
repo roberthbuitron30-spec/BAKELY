@@ -1,0 +1,6 @@
+{# Dentro de un contenedor .zona-bloqueada. Parámetro: estacion (quién sí puede registrar aquí) #}
+<div class="candado" role="note">
+  <span class="ic"><i data-lucide="lock"></i></span>
+  <strong>Solo lectura</strong>
+  <span>Esto lo registra {{ estacion|default:"otro rol o estación" }}.</span>
+</div>

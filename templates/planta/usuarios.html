@@ -1,0 +1,34 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Talento humano{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas">Módulo 6</div><h1>Talento humano, usuarios y permisos</h1>
+    <p>Roles por módulo (ver, crear, modificar, autorizar), estación de trabajo y bitácora de acciones.</p></div>
+  <div class="d-flex gap-2">{% if puede_editar %}<a class="btn-bk primario sm" href="{% url 'core:usuario_nuevo' %}"><i data-lucide="user-plus"></i> Nuevo usuario</a>{% endif %}
+    <a class="btn-bk sm" href="{% url 'core:exportar_auditoria' 'xlsx' %}"><i data-lucide="sheet"></i> Bitácora Excel</a></div>
+</div>
+{% include "planta/_kpis.html" %}
+<div class="grid-planta">
+  <section class="glass glass-pad span-12 tabla-scroll" aria-labelledby="h-us">
+    <h2 id="h-us" class="panel-title">Usuarios</h2>
+    <table class="tabla-bk"><thead><tr><th>Usuario</th><th>Rol</th><th>Estación</th><th>Permisos propios</th><th>Estado</th><th></th></tr></thead>
+      <tbody>{% for u in usuarios %}<tr><td><strong>{{ u.username }}</strong><div class="faint small">{{ u.get_full_name }}</div></td>
+        <td>{{ u.perfil.get_rol_display }}</td><td class="small">{{ u.perfil.get_estacion_display|default:"—" }}</td>
+        <td class="small">{% for p in u.perfil.permisos.all %}{{ p.modulo }}={{ p.get_nivel_display|lower }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="faint">según rol</span>{% endfor %}</td>
+        <td>{% if not u.is_active %}<span class="pill pill-muted">Inactivo</span>{% elif u.perfil.estacion_activa %}<span class="pill pill-ok">Activo</span>{% else %}<span class="pill pill-warn">Solo lectura</span>{% endif %}</td>
+        <td class="d-flex gap-1">{% if puede_editar %}<a class="btn-bk sm" href="{% url 'core:usuario_editar' u.pk %}">Editar</a>
+          {% if u != user %}<form method="post" action="{% url 'core:usuario_toggle_estacion' u.pk %}">{% csrf_token %}<button class="btn-bk sm">{% if u.perfil.estacion_activa %}Pasar a lectura{% else %}Reactivar{% endif %}</button></form>{% endif %}{% endif %}</td></tr>{% endfor %}</tbody></table>
+  </section>
+  <section class="glass glass-pad span-12 tabla-scroll" aria-labelledby="h-mat">
+    <h2 id="h-mat" class="panel-title">Matriz de permisos por rol <small>0 ninguno · 1 ver · 2 crear · 3 modificar · 4 autorizar. Un permiso propio del usuario reemplaza al del rol.</small></h2>
+    <table class="tabla-bk small"><thead><tr><th>Rol</th>{% for c, n in modulos %}<th class="r" title="{{ n }}">{{ c }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for f in matriz %}<tr><td>{{ f.rol }}</td>{% for n in f.niveles %}<td class="num r {% if n >= 4 %}text-success{% elif n == 0 %}faint{% endif %}">{{ n }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+  </section>
+  <section class="glass glass-pad span-4"><h2 class="panel-title">Actividad por usuario <small>90 días</small></h2>
+    {% for x in por_usuario %}<div class="d-flex justify-content-between small"><span>{{ x.username }}</span><span class="num">{{ x.n }}{% if x.denegados %} · <span style="color:var(--c-alert)">{{ x.denegados }} denegado{{ x.denegados|pluralize }}</span>{% endif %}</span></div>{% empty %}<p class="faint small">Sin actividad.</p>{% endfor %}</section>
+  <section class="glass glass-pad span-4"><h2 class="panel-title">Sesiones</h2>
+    {% for e in sesiones %}<div class="small">{{ e.timestamp|date:"d/m H:i" }} · {{ e.username|default:"—" }} · {{ e.get_accion_display }} <span class="faint">{{ e.ip|default:"" }}</span></div>{% empty %}<p class="faint small">Sin eventos.</p>{% endfor %}</section>
+  <section class="glass glass-pad span-4"><h2 class="panel-title">Intentos denegados</h2>
+    {% for e in denegados %}<div class="small">{{ e.timestamp|date:"d/m H:i" }} · {{ e.username|default:"anónimo" }} · {{ e.detalle|truncatechars:60 }}</div>{% empty %}<p class="faint small">Ningún intento denegado.</p>{% endfor %}</section>
+</div>
+{% endblock %}

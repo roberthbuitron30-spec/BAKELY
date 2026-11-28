@@ -1,0 +1,91 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Lote {{ lote.codigo }}{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas">{{ lote.get_tipo_display }}</div><h1>Lote {{ lote.codigo }}</h1>
+    <p>{{ lote.producto.nombre }} · {{ lote.cantidad_inicial|dec:2 }} {{ lote.unidad }} · elaborado {{ lote.fecha_elaboracion|date:"d M Y" }}{% if lote.fecha_caducidad %} · caduca {{ lote.fecha_caducidad|date:"d M Y" }}{% endif %}</p></div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn-bk sm" href="{% url 'core:trazabilidad_interna' %}?codigo={{ lote.codigo }}"><i data-lucide="git-branch"></i> Trazabilidad completa</a>
+    <a class="btn-bk sm" href="{% url 'core:exportar_ebr' lote.codigo %}"><i data-lucide="file-text"></i> Informe eBR</a>
+    {% if lote.tipo == 'PT' %}<a class="btn-bk sm" href="{% url 'core:trazabilidad_detalle' lote.qr_token %}" target="_blank" rel="noopener"><i data-lucide="external-link"></i> Vista del cliente</a>{% endif %}
+  </div>
+</div>
+<div class="grid-planta">
+  <section class="glass glass-pad span-5 {{ lote.estado|estado_css }}" aria-labelledby="h-cal">
+    <h2 id="h-cal" class="panel-title">Calidad y liberación <span class="pill {{ lote.estado|pill }}">{{ lote.get_estado_display }}</span></h2>
+    <dl class="row small">
+      <dt class="col-6 dim fw-normal">Humedad final</dt><dd class="col-6 num">{% if lote.humedad_final_pct is not None %}{{ lote.humedad_final_pct|dec:2 }} %{% else %}—{% endif %}</dd>
+      <dt class="col-6 dim fw-normal">Cenizas</dt><dd class="col-6 num">{% if lote.cenizas_pct is not None %}{{ lote.cenizas_pct|dec:2 }} %{% else %}—{% endif %}</dd>
+      <dt class="col-6 dim fw-normal">ABV final</dt><dd class="col-6 num">{% if lote.abv_final is not None %}{{ lote.abv_final|dec:2 }} %{% else %}—{% endif %}</dd>
+      <dt class="col-6 dim fw-normal">PCC-1</dt><dd class="col-6">{% if lote.pcc1_conforme %}<span class="pill pill-ok">Conforme</span>{% elif lote.pcc1_conforme is False %}<span class="pill pill-alert">No conforme</span>{% else %}—{% endif %}</dd>
+      <dt class="col-6 dim fw-normal">Certificado</dt><dd class="col-6">{{ lote.certificado_inocuidad|default:"—" }}</dd>
+      <dt class="col-6 dim fw-normal">Costo unitario</dt><dd class="col-6 num">{% if lote.costo_unitario is not None %}$ {{ lote.costo_unitario|dec:4 }}{% else %}Sin costo{% endif %}</dd>
+      <dt class="col-6 dim fw-normal">Liberado por</dt><dd class="col-6">{{ lote.liberado_por.username|default:"—" }} {{ lote.fecha_liberacion|date:"d/m/Y H:i" }}</dd>
+      <dt class="col-6 dim fw-normal">Existencia actual</dt><dd class="col-6 num">{{ lote.stock_actual|dec:2 }} {{ lote.unidad }}</dd>
+    </dl>
+    {% if motivos %}<div class="flash warning small"><strong>Pendiente para liberar:</strong> {{ motivos|join:" " }}</div>{% endif %}
+    <div class="{% if not puede_liberar %}zona-bloqueada{% endif %} mt-2" style="border-radius:10px;min-height:110px">
+      {% if not puede_liberar %}{% include "planta/_candado.html" with estacion="la Dirección de Planta" %}{% endif %}
+      <form method="post" action="{% url 'core:lote_liberar' lote.codigo %}" class="d-flex flex-column gap-2">{% csrf_token %}
+        <input class="form-control glass-input" name="motivo" placeholder="Motivo u observación (obligatorio si retienes o fuerzas)" {% if not puede_liberar %}disabled{% endif %}>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn-bk ok sm" name="accion" value="liberar" {% if not puede_liberar %}disabled{% endif %}>Liberar lote</button>
+          {% if not liberable %}<label class="small d-flex gap-1 align-items-center m-0"><input type="checkbox" name="forzar" value="1" {% if not puede_liberar %}disabled{% endif %}> Forzar (queda en bitácora)</label>{% endif %}
+          <button class="btn-bk peligro sm" name="accion" value="retener" {% if not puede_liberar %}disabled{% endif %}>Retener</button>
+          <button class="btn-bk peligro sm" name="accion" value="rechazar" {% if not puede_liberar %}disabled{% endif %}>Rechazar</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section class="glass glass-pad span-7" aria-labelledby="h-qr">
+    <h2 id="h-qr" class="panel-title">Códigos de trazabilidad</h2>
+    <div class="d-flex flex-wrap gap-4 align-items-start">
+      <div><div class="codigo-visual">{% url 'core:trazabilidad_detalle' lote.qr_token as ruta_qr %}{% qr_svg request.scheme|add:"://"|add:request.get_host|add:ruta_qr 120 %}</div>
+        <div class="small dim mt-1">QR del lote</div></div>
+      {% with c=cajas.0 %}{% if c %}<div><div class="codigo-visual">{% itf14_svg c.itf14 260 %}</div>
+        <div class="small dim mt-1">ITF-14 de {{ c.presentacion.descripcion }}</div></div>{% endif %}{% endwith %}
+      <div class="small">
+        <div>{{ total_unidades }} unidad{{ total_unidades|pluralize:"es" }} serializada{{ total_unidades|pluralize }} con QR propio</div>
+        <div>{{ cajas|length }} caja{{ cajas|length|pluralize }} armada{{ cajas|length|pluralize }}</div>
+        <div class="d-flex gap-2 mt-2 flex-wrap">
+          {% if total_unidades %}<a class="btn-bk sm" href="{% url 'core:lote_etiquetas' lote.codigo 'unidades' %}" target="_blank"><i data-lucide="printer"></i> Etiquetas QR</a>{% endif %}
+          {% if cajas %}<a class="btn-bk sm" href="{% url 'core:lote_etiquetas' lote.codigo 'cajas' %}" target="_blank"><i data-lucide="printer"></i> Etiquetas de caja</a>{% endif %}
+        </div>
+      </div>
+    </div>
+    {% if lote.tipo == 'PT' and lote.producto.presentaciones.exists %}
+    <form method="post" action="{% url 'core:lote_cajas' lote.codigo %}" class="row g-2 mt-3 align-items-end {% if not puede_cajas %}zona-bloqueada{% endif %}">{% csrf_token %}
+      {% if not puede_cajas %}{% include "planta/_candado.html" with estacion="Envasado y Etiquetado" %}{% endif %}
+      {% for f in cajas_form %}<div class="col-sm-5"><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
+      <div class="col-sm-2"><button class="btn-bk sm w-100" {% if not puede_cajas %}disabled{% endif %}>Armar</button></div>
+    </form>{% endif %}
+    {% if cajas %}<details class="plegable mt-3"><summary>Cajas del lote</summary>
+      <table class="tabla-bk small mt-2"><thead><tr><th>Caja</th><th>ITF-14</th><th>Unidades</th><th>Estado</th><th>Despacho</th></tr></thead><tbody>
+      {% for c in cajas %}<tr><td class="num">{{ c.codigo }}</td><td>{{ c.itf14 }}</td><td>{{ c.unidades }}</td><td><span class="pill {{ c.estado|pill }}">{{ c.get_estado_display }}</span></td><td>{{ c.despacho.codigo|default:"—" }}</td></tr>{% endfor %}
+      </tbody></table></details>{% endif %}
+  </section>
+
+  <section class="glass glass-pad span-6" aria-labelledby="h-gen">
+    <h2 id="h-gen" class="panel-title">Origen y ubicación</h2>
+    <div class="small">
+      {% if recepcion %}<p class="mb-2">Recibido en <strong>{{ recepcion.codigo }}</strong> de la <a href="{{ recepcion.linea.orden.get_absolute_url }}">{{ recepcion.linea.orden.codigo }}</a> · {{ recepcion.linea.orden.proveedor.nombre }} ({{ recepcion.linea.orden.proveedor.get_tipo_display|lower }})</p>{% endif %}
+      <h3 class="h6 dim">Proviene de</h3>
+      {% for o in lote.lotes_origen.all %}<div><a href="{{ o.get_absolute_url }}">{{ o.codigo }}</a> · {{ o.producto.nombre }}<span class="faint"> · {{ o.proveedor_ref.nombre|default:o.proveedor }}</span></div>
+      {% empty %}<p class="faint">Sin lotes de origen vinculados.</p>{% endfor %}
+      <h3 class="h6 dim mt-3">Se usó en</h3>
+      {% for o in lote.lotes_derivados.all %}<div><a href="{{ o.get_absolute_url }}">{{ o.codigo }}</a> · {{ o.producto.nombre }}</div>{% empty %}<p class="faint">Aún no se usa en otro lote.</p>{% endfor %}
+      <h3 class="h6 dim mt-3">Dónde está</h3>
+      {% for e in existencias %}<div class="d-flex justify-content-between"><span>{{ e.ubicacion.codigo }}</span><span class="num">{{ e.cantidad|dec:2 }}</span></div>{% empty %}<p class="faint">Sin existencias.</p>{% endfor %}
+    </div>
+  </section>
+  <section class="glass glass-pad span-6" aria-labelledby="h-mov">
+    <h2 id="h-mov" class="panel-title">Movimientos del lote</h2>
+    <div class="tabla-scroll"><table class="tabla-bk small">
+      <thead><tr><th>Fecha</th><th>Tipo</th><th class="r">Cantidad</th><th class="r">Saldo</th><th>Usuario</th></tr></thead>
+      <tbody>{% for m in movimientos %}<tr><td>{{ m.fecha|date:"d/m/Y H:i" }}</td><td>{{ m.get_tipo_display }}</td><td class="num r">{{ m.cantidad|dec:2 }} {{ m.unidad }}</td><td class="num r">{{ m.saldo_lote|dec:2 }}</td><td>{{ m.usuario.username }}</td></tr>
+      {% empty %}<tr><td colspan="5" class="dim">Sin movimientos.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Trazabilidad{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas">Componente transversal</div><h1>Trazabilidad y red de distribución</h1>
+    <p>Escanea o escribe un QR, ITF-14, GTIN, código de lote, caja, unidad, OC, pedido o despacho.</p></div>
+  <form method="get" class="filtros"><input class="form-control glass-input" name="codigo" value="{{ codigo }}" placeholder="Código o lectura del escáner" aria-label="Código" autofocus style="min-width:280px">
+    <button class="btn-bk primario sm"><i data-lucide="search"></i> Rastrear</button></form>
+</div>
+{% if codigo %}
+  {% if resultado.error %}<div class="flash error">{{ resultado.error }}</div>
+  {% elif not resultado.tipo %}<div class="flash warning">No se encontró nada con «{{ codigo }}».</div>
+  {% else %}<div class="flash info">Código reconocido como <strong>{{ resultado.tipo }}</strong>{% if resultado.objeto %}: {{ resultado.objeto }}{% endif %}.</div>{% endif %}
+  {% if resultado.tipo == 'itf14' %}<section class="glass glass-pad mb-3"><h2 class="panel-title">Presentación logística {{ resultado.objeto }}</h2>
+    <div class="codigo-visual">{% itf14_svg resultado.codigo 300 %}</div>
+    <p class="small mt-2">Un ITF-14 identifica el tipo de caja, no el lote. Lotes con cajas de esta presentación:</p>
+    {% for l in lotes_itf %}<a class="btn-bk sm me-1" href="?codigo={{ l.lote__codigo }}">{{ l.lote__codigo }}</a>{% empty %}<span class="faint small">Ninguno.</span>{% endfor %}</section>{% endif %}
+  {% if resultado.tipo == 'gtin13' %}<section class="glass glass-pad mb-3"><h2 class="panel-title">Producto {{ resultado.objeto.nombre }}</h2>
+    <p class="small m-0">Un GTIN-13 identifica el producto. Busca un lote, caja o unidad para rastrear.</p></section>{% endif %}
+  {% if lote %}
+  <div class="grid-planta">
+    <section class="glass glass-pad span-6" aria-labelledby="h-atras"><h2 id="h-atras" class="panel-title">Hacia atrás <small>¿De dónde viene?</small></h2>
+      <ul class="arbol">{% with n=atras %}{% include "planta/_nodo_atras.html" %}{% endwith %}</ul></section>
+    <section class="glass glass-pad span-6" aria-labelledby="h-adel"><h2 id="h-adel" class="panel-title">Hacia adelante <small>¿A dónde fue?</small></h2>
+      <div class="small">
+        <p><strong>Dónde está:</strong> {% for e in adelante.existencias %}{{ e.ubicacion.codigo }} ({{ e.cantidad|dec:1 }}){% if not forloop.last %}, {% endif %}{% empty %}sin existencia en planta{% endfor %}</p>
+        <p><strong>Unidades serializadas:</strong> {{ adelante.unidades.total }}{% for k, v in adelante.unidades.por_estado.items %} · {{ k|lower }} {{ v }}{% endfor %} · <strong>cajas:</strong> {{ adelante.cajas|length }}</p>
+        <p><strong>Usado en:</strong> {% for d in adelante.derivados %}<a href="?codigo={{ d.codigo }}">{{ d.codigo }}</a> {% empty %}ningún otro lote{% endfor %}</p>
+        <h3 class="h6 dim">Despachos</h3>
+        {% for d in adelante.despachos %}<div><a href="{{ d.get_absolute_url }}">{{ d.codigo }}</a> → {{ d.destino|default:d.cedi_destino }} · <span class="pill {{ d.estado|pill }}">{{ d.get_estado_display }}</span>{% if d.fecha_entrega_real %} · entregado {{ d.fecha_entrega_real|date:"d/m/Y" }}{% endif %}</div>{% empty %}<p class="faint">Sin despachos.</p>{% endfor %}
+        <h3 class="h6 dim mt-2">Clientes y pedidos</h3>
+        {% for c in adelante.clientes %}<span class="pill pill-muted">{{ c.nombre }}</span> {% empty %}<p class="faint">Sin clientes.</p>{% endfor %}
+        <div>{% for p in adelante.pedidos %}<a href="{{ p.get_absolute_url }}">{{ p.codigo }}</a> {% endfor %}</div>
+        {% if adelante.reclamos %}<h3 class="h6 dim mt-2">Reclamos</h3>{% for r in adelante.reclamos %}<div><a href="{% url 'core:reclamo_detalle' r.pk %}">{{ r.codigo }}</a> · {{ r.get_tipo_display }} · {{ r.get_estado_display }}</div>{% endfor %}{% endif %}
+        <details class="plegable mt-2"><summary>Movimientos de Kardex ({{ adelante.movimientos|length }})</summary>{% for m in adelante.movimientos %}<div>{{ m.fecha|date:"d/m H:i" }} · {{ m.get_tipo_display }} · {{ m.cantidad|dec:2 }}</div>{% endfor %}</details>
+      </div></section>
+  </div>
+  {% endif %}
+{% endif %}
+<section class="glass glass-pad mt-3" aria-labelledby="h-red">
+  <h2 id="h-red" class="panel-title">Red de distribución <small>Calculada con recepciones y despachos registrados</small></h2>
+  <div class="red">
+    <div class="red-col"><h3 class="h6 dim">Proveedores</h3>{% for p in red.proveedores %}<div class="red-nodo"><strong>{{ p.nombre }}</strong><span class="faint small d-block">{{ p.get_tipo_display }} · {{ p.recepciones }} recepciones{% if p.kg %} · {{ p.kg|dec:0 }}{% endif %}</span></div>{% endfor %}</div>
+    <div class="red-col centro"><div class="red-nodo planta"><i data-lucide="factory"></i> <strong>{{ red.planta }}</strong></div></div>
+    <div class="red-col"><h3 class="h6 dim">CEDI y clientes</h3>{% for d in red.destinos %}<div class="red-nodo"><strong>{{ d.nombre }}</strong><span class="faint small d-block">{{ d.get_tipo_display }} · {{ d.ciudad }} · {{ d.despachos_n }} despachos, {{ d.entregados }} entregados</span></div>{% endfor %}</div>
+  </div>
+</section>
+{% endblock %}

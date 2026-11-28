@@ -1,0 +1,24 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}{{ r.codigo }}{% endblock %}
+{% block content %}
+<div class="main-head"><div><div class="migas"><a href="{% url 'core:ventas' %}">Ventas</a> · reclamo</div>
+  <h1>{{ r.codigo }} · {{ r.get_tipo_display }}</h1>
+  <p>{{ r.cliente.nombre|default:"Sin cliente" }}{% if r.pedido %} · <a href="{{ r.pedido.get_absolute_url }}">{{ r.pedido.codigo }}</a>{% endif %}{% if r.lote %} · lote <a href="{{ r.lote.get_absolute_url }}">{{ r.lote.codigo }}</a>{% endif %} · <span class="pill {{ r.estado|pill }}">{{ r.get_estado_display }}</span> · registrado por {{ r.registrado_por.username }} el {{ r.fecha|date:"d/m/Y" }}</p></div></div>
+<div class="grid-planta">
+  <section class="glass glass-pad span-7"><h2 class="panel-title">Descripción</h2><p>{{ r.descripcion }}</p>
+    {% if r.cantidad_devuelta %}<p class="small">Cantidad devuelta: {{ r.cantidad_devuelta|dec:2 }} {{ r.lote.unidad }}</p>{% endif %}
+    {% if r.resolucion %}<h3 class="h6 dim">Resolución</h3><p>{{ r.resolucion }}</p>{% endif %}
+    {% for m in movimientos %}<p class="small">Reingreso a {{ m.ubicacion_destino }} ({{ m.cantidad|dec:2 }} {{ m.unidad }}) el {{ m.fecha|date:"d/m/Y" }}</p>{% endfor %}
+    {% for a in asientos %}<p class="small">Asiento {{ a.numero }} · {{ a.descripcion }} · $ {{ a.total_debe|dec:2 }}</p>{% endfor %}</section>
+  <section class="glass glass-pad span-5"><h2 class="panel-title">Resolver</h2>
+    {% if r.estado not in 'RESUELTO RECHAZADO' %}
+      <form method="post" class="d-flex flex-column gap-2">{% csrf_token %}
+        <textarea class="form-control glass-input" name="resolucion" rows="3" placeholder="Resolución" aria-label="Resolución"></textarea>
+        {% if r.lote and r.cantidad_devuelta %}<label class="d-flex gap-2 m-0" style="color:var(--c-text)"><input class="form-check-input" type="checkbox" name="nota_credito" value="1" checked> Emitir nota de crédito (si hubo factura)</label>
+          <button class="btn-bk primario" name="accion" value="devolucion">Procesar devolución</button>
+          <p class="nota">Reingresa la cantidad a ZONA-MER por Kardex y, si es reclamo de calidad, deja el lote retenido.</p>{% endif %}
+        <select class="form-select glass-input" name="estado" aria-label="Estado final"><option value="RESUELTO">Resuelto</option><option value="RECHAZADO">Rechazado</option></select>
+        <button class="btn-bk" name="accion" value="cerrar">Cerrar sin devolución</button></form>
+    {% else %}<p class="dim small">Cerrado el {{ r.fecha_cierre|date:"d/m/Y" }}.</p>{% endif %}</section>
+</div>
+{% endblock %}

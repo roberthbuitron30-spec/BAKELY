@@ -1,0 +1,59 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Distribución{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas">Módulo 4</div><h1>Distribución y rutas</h1>
+    <p>Salidas de planta hacia clientes y el CEDI, con su pedido, lote, vehículo, responsable y resultado de entrega.</p></div>
+  <form class="filtros" method="get">
+    <select name="estado" class="form-select glass-input" aria-label="Estado"><option value="">Todos los despachos</option>
+      {% for c, n in estados %}<option value="{{ c }}" {% if estado_sel == c %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+    <select name="vehiculo" class="form-select glass-input" aria-label="Vehículo"><option value="">Todo vehículo</option>
+      {% for v in vehiculos %}<option value="{{ v.pk }}" {% if request.GET.vehiculo == v.pk|stringformat:'s' %}selected{% endif %}>{{ v.placa }}</option>{% endfor %}</select>
+    <button class="btn-bk sm">Filtrar</button></form>
+</div>
+{% include "planta/_kpis.html" %}
+<p class="nota mb-3">Cobertura de datos: {{ cobertura.entregas }} entregas en 90 días, {{ cobertura.con_costo }} con costo y {{ cobertura.con_distancia }} con distancia registrada. No hay GPS ni optimización matemática de rutas conectados: las distancias se anotan a mano y el orden de paradas se sugiere por reglas.</p>
+<div class="grid-planta">
+  <section class="glass glass-pad span-12 {% if not puede_crear %}zona-bloqueada{% endif %}" aria-labelledby="h-nuevo">
+    {% if not puede_crear %}{% include "planta/_candado.html" with estacion="Distribución" %}{% endif %}
+    <h2 id="h-nuevo" class="panel-title">Nuevo despacho <small>Desde pedidos con stock reservado, o traslado al CEDI sin pedido</small></h2>
+    <form method="post" class="row g-3">{% csrf_token %}
+      <div class="col-lg-5"><h3 class="h6 dim">Pedidos reservados</h3>
+        {% for p in reservados %}<label class="d-flex gap-2 align-items-start mb-1" style="color:var(--c-text)"><input class="form-check-input" type="checkbox" name="pedidos" value="{{ p.pk }}">
+          <span><strong>{{ p.codigo }}</strong> · {{ p.cliente.nombre|default:p.nombre }}<span class="faint small d-block">{{ p.destino|default:"sin destino" }} · requerido {{ p.fecha_requerida|date:"d/m"|default:"—" }} · prioridad {{ p.prioridad }}</span></span></label>
+        {% empty %}<p class="faint small">No hay pedidos reservados sin despachar.</p>{% endfor %}
+        {% if sin_reserva %}<p class="nota">{{ sin_reserva|length }} pedido{{ sin_reserva|length|pluralize }} confirmado{{ sin_reserva|length|pluralize }} sin reservar: resérvalos en <a href="{% url 'core:ventas' %}">Ventas</a> para poder despacharlos.</p>{% endif %}
+        <h3 class="h6 dim mt-3">Traslado al CEDI (sin pedido)</h3>
+        {% for i in "12" %}<div class="d-flex gap-2 mb-1"><select class="form-select glass-input" name="traslado_lote" aria-label="Lote"><option value="">Lote liberado…</option>{% for l in lotes_cedi %}<option value="{{ l.pk }}">{{ l.codigo }} · {{ l.producto.nombre }} ({{ l.stock_actual|dec:0 }} {{ l.unidad }})</option>{% endfor %}</select>
+          <input class="form-control glass-input" name="traslado_cantidad" placeholder="Cantidad" style="max-width:110px" aria-label="Cantidad"></div>{% endfor %}
+      </div>
+      <div class="col-lg-7"><div class="row g-2">{% for f in form %}<div class="col-sm-6"><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>{% endfor %}</div>
+        <button class="btn-bk primario mt-3" {% if not puede_crear %}disabled{% endif %}>Crear despacho</button></div>
+    </form>
+  </section>
+
+  <section class="glass glass-pad span-8 tabla-scroll" aria-labelledby="h-desp">
+    <h2 id="h-desp" class="panel-title">Despachos</h2>
+    <table class="tabla-bk"><thead><tr><th>Despacho</th><th>Destino</th><th>Pedidos</th><th>Programado</th><th>Vehículo</th><th>Estado</th><th>Entrega</th></tr></thead>
+      <tbody>{% for d in despachos %}<tr><td><a class="num" href="{{ d.get_absolute_url }}">{{ d.codigo }}</a>{% if d.ruta %}<div class="faint small">{{ d.ruta.codigo }} · parada {{ d.orden_en_ruta }}</div>{% endif %}</td>
+        <td>{{ d.destino.nombre|default:d.cedi_destino }}<div class="faint small">{{ d.destino.get_tipo_display }}</div></td>
+        <td class="small">{% for p in d.pedidos.all %}{{ p.codigo }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="faint">traslado</span>{% endfor %}</td>
+        <td class="small">{{ d.fecha_programada|date:"d/m H:i" }}</td><td>{{ d.vehiculo.placa|default:d.placa_vehiculo|default:"—" }}</td>
+        <td><span class="pill {{ d.estado|pill }}">{{ d.get_estado_display }}</span></td>
+        <td class="small">{% if d.fecha_entrega_real %}{{ d.fecha_entrega_real|date:"d/m" }} {% if d.a_tiempo %}<span class="edit-chip">a tiempo</span>{% elif d.a_tiempo is False %}<span class="lock-chip">tarde</span>{% endif %}{% else %}—{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="7" class="dim">Sin despachos.</td></tr>{% endfor %}</tbody></table>
+  </section>
+  <section class="glass glass-pad span-4" aria-labelledby="h-ruta">
+    <h2 id="h-ruta" class="panel-title">Organizar ruta</h2>
+    {% if por_rutear %}<form method="post" action="{% url 'core:ruta_crear' %}" class="d-flex flex-column gap-2">{% csrf_token %}
+      {% for d in por_rutear %}<label class="d-flex gap-2 m-0" style="color:var(--c-text)"><input class="form-check-input" type="checkbox" name="despachos" value="{{ d.pk }}" checked> {{ d.codigo }} · {{ d.destino.nombre|default:d.cedi_destino }} <span class="faint">(P{{ d.prioridad }})</span></label>{% endfor %}
+      <select class="form-select glass-input" name="vehiculo" aria-label="Vehículo"><option value="">Vehículo…</option>{% for v in vehiculos %}<option value="{{ v.pk }}">{{ v }}</option>{% endfor %}</select>
+      <input class="form-control glass-input" name="km_inicio" placeholder="Odómetro al salir (km)">
+      <button class="btn-bk primario" {% if not puede_crear %}disabled{% endif %}>Crear ruta</button>
+      <p class="nota">Orden sugerido: prioridad, luego ciudad y fecha requerida. Puedes cambiarlo al salir.</p></form>
+    {% else %}<p class="dim small">No hay despachos pendientes sin ruta.</p>{% endif %}
+    <h3 class="h6 dim mt-3">Rutas recientes</h3>
+    {% for r in rutas %}<div class="d-flex justify-content-between small"><a href="{% url 'core:ruta_detalle' r.pk %}">{{ r.codigo }}</a><span>{{ r.fecha|date:"d/m" }} · {{ r.vehiculo.placa|default:"—" }} · <span class="pill {{ r.estado|pill }}">{{ r.get_estado_display }}</span></span></div>{% empty %}<p class="faint small">Sin rutas.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

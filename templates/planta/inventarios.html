@@ -1,0 +1,73 @@
+{% extends "planta/base_planta.html" %}{% load bakely_tags %}
+{% block titulo_pagina %}Inventarios{% endblock %}
+{% block content %}
+<div class="main-head">
+  <div><div class="migas">Módulo 3</div><h1>Gestión de inventarios</h1>
+    <p>Cada movimiento nace de su documento de origen: recepción, orden de producción, despacho, conteo o reclamo.</p></div>
+  <div class="d-flex gap-2"><a class="btn-bk sm" href="{% url 'core:wms' %}"><i data-lucide="map"></i> Mapa WMS</a>
+    <a class="btn-bk sm" href="{% url 'core:exportar_kardex' 'xlsx' %}"><i data-lucide="sheet"></i> Kardex Excel</a></div>
+</div>
+{% include "planta/_kpis.html" %}
+<div class="grid-planta">
+  <section class="glass glass-pad span-6 {% if alertas %}glow-warn{% endif %}" aria-labelledby="h-al">
+    <h2 id="h-al" class="panel-title">Alertas de reposición</h2>
+    {% for a in alertas %}<div class="alerta-item"><span class="pill pill-warn">{{ a.nivel|lower }}</span><span>{{ a.producto.nombre }} · {{ a.stock|dec:1 }} {{ a.producto.unidad_medida }} · {{ a.texto }}</span>
+      {% if niveles_modulo.ABAST >= 2 %}<a class="ms-auto small" href="{% url 'core:abastecimiento' %}">Comprar</a>{% endif %}</div>
+    {% empty %}<p class="dim m-0">Ningún producto bajo mínimo o punto de reorden.</p>{% endfor %}
+    {% if por_caducar %}<h3 class="h6 dim mt-3">Caducan en 60 días (FEFO)</h3>
+      {% for l in por_caducar %}<div class="d-flex justify-content-between small"><a href="{{ l.get_absolute_url }}">{{ l.codigo }}</a><span>{{ l.fecha_caducidad|date:"d M Y" }} · {{ l.dias_para_caducar }} días</span></div>{% endfor %}{% endif %}
+  </section>
+  <section class="glass glass-pad span-6" aria-labelledby="h-ro">
+    <h2 id="h-ro" class="panel-title">Punto de reorden y stock de seguridad <small>Solo cuando hay datos suficientes</small></h2>
+    <table class="tabla-bk small"><thead><tr><th>Producto</th><th class="r">Stock</th><th class="r">Reorden</th><th>Base</th></tr></thead><tbody>
+      {% for r in reorden %}<tr><td>{{ r.producto.nombre }}</td><td class="num r">{{ r.stock|dec:1 }}</td>
+        <td class="num r">{% if r.disponible %}{{ r.valor|dec:1 }}{% else %}—{% endif %}</td><td class="faint">{% if r.disponible %}{{ r.metodo }}{% else %}{{ r.motivo }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+  </section>
+
+  <section class="glass glass-pad span-12" aria-labelledby="h-ex">
+    <h2 id="h-ex" class="panel-title">Existencias por lote
+      <form class="filtros" method="get">
+        <input class="form-control glass-input" name="q" value="{{ q }}" placeholder="Lote o producto" aria-label="Buscar">
+        <select name="zona" class="form-select glass-input" aria-label="Zona"><option value="">Todas las zonas</option>{% for c, n in zonas %}<option value="{{ c }}" {% if c == zona_sel %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+        <select name="estado" class="form-select glass-input" aria-label="Estado"><option value="">Todo estado</option>{% for c, n in estados %}<option value="{{ c }}" {% if c == estado_sel %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+        <button class="btn-bk sm">Filtrar</button></form></h2>
+    <div class="tabla-scroll"><table class="tabla-bk">
+      <thead><tr><th>Producto</th><th>Lote</th><th>Ubicación</th><th class="r">Cantidad</th><th class="r">Costo u.</th><th class="r">Valor</th><th>Caduca</th><th>Estado</th></tr></thead>
+      <tbody>{% for e in existencias %}<tr><td>{{ e.lote.producto.nombre }}</td><td><a href="{{ e.lote.get_absolute_url }}">{{ e.lote.codigo }}</a></td><td class="small">{{ e.ubicacion.codigo }}</td>
+        <td class="num r">{{ e.cantidad|dec:2 }} {{ e.lote.unidad }}</td><td class="num r">{% if e.lote.costo_unitario is not None %}{{ e.lote.costo_unitario|dec:4 }}{% else %}—{% endif %}</td>
+        <td class="num r">{% if e.valor is not None %}$ {{ e.valor|dec:2 }}{% else %}—{% endif %}</td>
+        <td class="small">{{ e.lote.fecha_caducidad|date:"d/m/Y"|default:"—" }}</td><td><span class="pill {{ e.lote.estado|pill }}">{{ e.lote.get_estado_display }}</span></td></tr>
+      {% empty %}<tr><td colspan="8" class="dim">Sin existencias con ese filtro.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+
+  <section class="glass glass-pad span-5 {% if niveles_modulo.INV < 2 %}zona-bloqueada{% endif %}" aria-labelledby="h-co">
+    {% if niveles_modulo.INV < 2 %}{% include "planta/_candado.html" with estacion="Inventarios" %}{% endif %}
+    <h2 id="h-co" class="panel-title">Registrar conteo físico</h2>
+    <form method="post" action="{% url 'core:conteo_registrar' %}" class="d-flex flex-column gap-2">{% csrf_token %}
+      {% for f in conteo_form %}<div><label class="form-label" for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
+      <button class="btn-bk primario">Registrar conteo</button>
+      <p class="nota">El conteo no cambia el inventario: la diferencia queda visible hasta que alguien con nivel Autorizar la ajuste.</p></form>
+  </section>
+  <section class="glass glass-pad span-7" aria-labelledby="h-cc">
+    <h2 id="h-cc" class="panel-title">Inventario digital contra conteo físico</h2>
+    <div class="tabla-scroll"><table class="tabla-bk small">
+      <thead><tr><th>Fecha</th><th>Lote</th><th>Ubicación</th><th class="r">Sistema</th><th class="r">Físico</th><th class="r">Dif.</th><th></th></tr></thead>
+      <tbody>{% for c in conteos %}<tr><td>{{ c.fecha|date:"d/m H:i" }}</td><td>{{ c.lote.codigo }}</td><td>{{ c.ubicacion.codigo }}</td><td class="num r">{{ c.cantidad_sistema|dec:2 }}</td><td class="num r">{{ c.cantidad_fisica|dec:2 }}</td>
+        <td class="num r">{{ c.diferencia|dec:2 }}</td>
+        <td>{% if c.exacto %}<span class="pill pill-ok">Exacto</span>{% elif c.ajustado %}<span class="pill pill-muted">Ajustado</span>{% elif puede_autorizar %}
+          <form method="post" action="{% url 'core:conteo_ajustar' c.pk %}">{% csrf_token %}<button class="btn-bk sm">Ajustar</button></form>{% else %}<span class="pill pill-warn">Por ajustar</span>{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="7" class="dim">Sin conteos.</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <section class="glass glass-pad span-12" aria-labelledby="h-kd">
+    <h2 id="h-kd" class="panel-title">Kardex reciente</h2>
+    <div class="tabla-scroll"><table class="tabla-bk small">
+      <thead><tr><th>Fecha</th><th>Tipo</th><th>Lote</th><th class="r">Cantidad</th><th class="r">Valor</th><th>Origen → destino</th><th class="r">Saldo</th><th>Usuario</th></tr></thead>
+      <tbody>{% for m in kardex %}<tr><td>{{ m.fecha|date:"d/m H:i" }}</td><td>{{ m.get_tipo_display }}{% if m.motivo_merma %} <span class="faint">({{ m.get_motivo_merma_display }})</span>{% endif %}</td>
+        <td><a href="{{ m.lote.get_absolute_url }}">{{ m.lote.codigo }}</a></td><td class="num r">{% if m.signo > 0 %}+{% elif m.signo < 0 %}−{% endif %}{{ m.cantidad|dec:2 }} {{ m.unidad }}</td>
+        <td class="num r">{% if m.valor is not None %}$ {{ m.valor|dec:2 }}{% endif %}</td><td class="small">{{ m.ubicacion_origen|default:"—" }} → {{ m.ubicacion_destino|default:"—" }}</td>
+        <td class="num r">{{ m.saldo_lote|dec:2 }}</td><td>{{ m.usuario.username }}</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+</div>
+{% endblock %}
