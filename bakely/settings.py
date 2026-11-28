@@ -1,14 +1,16 @@
-import os
-import dj_database_url
 """
 BAKELY · Configuración Django
 ERP de la Planta de Almidones y Licores — UPEC (Universidad Politécnica Estatal del Carchi)
 
 Las credenciales se leen de variables de entorno (archivo .env o del sistema).
-Por defecto usa MySQL; para desarrollo rápido se puede usar SQLite con DB_ENGINE=sqlite.
+Base de datos, en este orden:
+  1. DATABASE_URL (PostgreSQL, p. ej. Supabase en producción/Render)
+  2. DB_ENGINE=sqlite (desarrollo rápido)
+  3. MySQL con DB_NAME, DB_USER… (instalación local en la planta)
 """
 import os
 from pathlib import Path
+from urllib.parse import parse_qsl, unquote, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -28,7 +30,13 @@ if _env_file.exists():
 
 SECRET_KEY = env("DJANGO_SECRET_KEY", "cambia-esta-clave-en-produccion-bakely-upec")
 DEBUG = env("DJANGO_DEBUG", "1") == "1"
-ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",")
+ALLOWED_HOSTS = [h.strip() for h in env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if h.strip()]
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in env("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
+# Render publica la app en https://<nombre>.onrender.com y entrega ese nombre en RENDER_EXTERNAL_HOSTNAME
+RENDER_HOST = env("RENDER_EXTERNAL_HOSTNAME")
+if RENDER_HOST:
+    ALLOWED_HOSTS.append(RENDER_HOST)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_HOST}")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -45,6 +53,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # sirve /static/ en producción (Render)
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -76,7 +85,28 @@ TEMPLATES = [
 WSGI_APPLICATION = "bakely.wsgi.application"
 
 # ---------------------------------------------------------------- Base de datos
-if env("DB_ENGINE", "mysql") == "sqlite":
+def base_desde_url(url):
+    """postgresql://usuario:clave@host:puerto/base?sslmode=require  →  DATABASES["default"]."""
+    u = urlparse(url)
+    opciones = dict(parse_qsl(u.query))
+    if "supabase" in (u.hostname or "") and "sslmode" not in opciones:
+        opciones["sslmode"] = "require"
+    return {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": unquote(u.path.lstrip("/")) or "postgres",
+        "USER": unquote(u.username or ""),
+        "PASSWORD": unquote(u.password or ""),
+        "HOST": u.hostname or "",
+        "PORT": str(u.port or 5432),
+        "OPTIONS": opciones,
+        "CONN_MAX_AGE": int(env("DB_CONN_MAX_AGE", 60)),
+        "CONN_HEALTH_CHECKS": True,
+    }
+
+
+if env("DATABASE_URL"):
+    DATABASES = {"default": base_desde_url(env("DATABASE_URL"))}
+elif env("DB_ENGINE", "mysql") == "sqlite":
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "bakely.sqlite3"}}
 else:
     DATABASES = {
@@ -105,6 +135,12 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # En producción, archivos comprimidos y con huella en el nombre (caché larga y sin versiones viejas)
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage" if DEBUG
+                    else "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -122,6 +158,14 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 31536000
     SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # Render termina HTTPS en su proxy
+    SECURE_SSL_REDIRECT = env("SECURE_SSL_REDIRECT", "1") == "1"
+
+LOGGING = {
+    "version": 1, "disable_existing_loggers": False,
+    "handlers": {"consola": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["consola"], "level": "WARNING"},
+}
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -157,12 +201,3 @@ BAKELY = {
     # Moneda de los asientos contables
     "MONEDA": "USD",
 }
-
-DATABASES = {
-    'default': dj_database_url.config(
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=600,
-    )
-}
-STATIC_URL = 'static/'
-STATIC_ROOT = BASE_DIR / 'staticfiles'

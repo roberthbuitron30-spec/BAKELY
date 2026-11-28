@@ -1,0 +1,24 @@
+# Blueprint de Render: crea el servicio web de BAKELY.
+# La base de datos vive en Supabase: pega su cadena de conexión en DATABASE_URL al crear el servicio.
+services:
+  - type: web
+    name: bakely
+    runtime: python
+    plan: free
+    buildCommand: bash build.sh
+    startCommand: gunicorn bakely.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DATABASE_URL
+        sync: false          # Render la pide al crear: cadena "Session pooler" de Supabase
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: SEED_DEMO
+        value: "1"           # pon "0" cuando empiecen a cargar datos reales
+      - key: IOT_DEVICE_KEY
+        generateValue: true
+      - key: GS1_PREFIJO_EMPRESA
+        value: "7860000"
